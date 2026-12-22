@@ -7,6 +7,7 @@ pydantic-settings==2.9.1
 python-dotenv==1.1.0
 redis==6.0.0
 livekit-api==1.0.0
+pyjwt==2.13.0
 google-auth==2.36.0
 requests==2.32.3
 cloudinary==1.44.1

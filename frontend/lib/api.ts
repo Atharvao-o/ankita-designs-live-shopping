@@ -34,6 +34,7 @@ import {
   VendorSubscription,
   VendorSubscriptionState
 } from "@/lib/types";
+import { useExpoStore } from "@/lib/cart-store";
 import { API_URL } from "@/lib/constants";
 
 export class ApiRequestError extends Error {
@@ -81,6 +82,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    endRejectedSession(response.status, path, token);
     let message = `Something went wrong (error ${response.status}). Please try again.`;
     let code: string | undefined;
     try {
@@ -126,6 +128,7 @@ async function uploadRequest<T>(path: string, body: FormData): Promise<T> {
   }
 
   if (!response.ok) {
+    endRejectedSession(response.status, path, token);
     let message = `Something went wrong (error ${response.status}). Please try again.`;
     let code: string | undefined;
     try {
@@ -146,6 +149,17 @@ async function uploadRequest<T>(path: string, body: FormData): Promise<T> {
   }
 
   return response.json() as Promise<T>;
+}
+
+/** When the server rejects a saved login (expired or outdated), clear it and ask the person to log in again. */
+function endRejectedSession(status: number, path: string, token: string | null): void {
+  // A 401 from the login forms means wrong details, not a rejected session.
+  const isLoginForm = path.startsWith("/auth/") && path !== "/auth/me";
+  // The token check ignores late replies to requests sent before a new login.
+  if (status !== 401 || !token || isLoginForm || token !== readAuthToken()) return;
+  useExpoStore.getState().logout();
+  if (window.location.pathname.startsWith("/login")) return;
+  window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
 }
 
 function readAuthToken(): string | null {

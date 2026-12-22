@@ -34,6 +34,8 @@ Backend environment variables:
 
 ```text
 DATABASE_URL=your_postgres_connection_string
+# Required, at least 32 random characters. Changing it logs everyone out.
+AUTH_SECRET=your_random_secret
 FRONTEND_URL=https://your-vercel-domain.vercel.app
 ALLOWED_ORIGINS=https://your-vercel-domain.vercel.app
 ALLOWED_ORIGIN_REGEX=https://.*\.vercel\.app

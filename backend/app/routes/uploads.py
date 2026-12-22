@@ -38,6 +38,6 @@ async def upload_image(
     if upload_type == "profile_picture" and user.role not in {"user", "vendor", "admin"}:
         raise HTTPException(status_code=403, detail={"code": "INVALID_ROLE", "message": "Invalid user role."})
 
-    public_id_prefix = f"{user.role}-{user.id}-{uuid4().hex[:10]}"
-    return await cloudinary_service.upload_image(file, upload_type=upload_type, public_id_prefix=public_id_prefix)
+    # Image URLs are public, so the name must not identify the uploader.
+    return await cloudinary_service.upload_image(file, upload_type=upload_type, public_id_prefix=uuid4().hex)
 

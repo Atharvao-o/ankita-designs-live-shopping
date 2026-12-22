@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.models.live_session import LiveChatMessage, LiveSession
 from app.models.product import Product
 from app.models.stall import Stall
 from app.schemas.live_session import LiveSessionPinProductRequest, LiveSessionResponse, LiveSessionStartRequest
+from app.services.auth_context import current_user_from_request
 from app.services.db_data_service import end_stale_live_session, is_live_session_current, now_utc, serialize_live_session, serialize_message, status_payload
 from app.services.livekit_service import livekit_service
 from app.services.presence_service import presence_service
@@ -176,13 +177,8 @@ def start_live_session_for_db(db: Session, payload: LiveSessionStartRequest) -> 
     return session
 
 
-@router.post("/live-sessions/start", response_model=LiveSessionResponse)
-def start_live_session(payload: LiveSessionStartRequest, db: Session = Depends(get_db)) -> dict:
-    return serialize_live_session(db, start_live_session_for_db(db, payload))
-
-
-@router.post("/live-sessions/end", response_model=LiveSessionResponse)
-def end_live_session(payload: LiveSessionStartRequest, db: Session = Depends(get_db)) -> dict:
+# Not routes: only the /vendor/live/* endpoints call these, after checking the vendor.
+def end_live_session(payload: LiveSessionStartRequest, db: Session) -> dict:
     session = db.scalar(select(LiveSession).where(LiveSession.stall_id == payload.stall_id).order_by(LiveSession.started_at.desc().nulls_last()))
     if session is None:
         raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_NOT_FOUND", "message": "Live session not found."})
@@ -198,8 +194,7 @@ def end_live_session(payload: LiveSessionStartRequest, db: Session = Depends(get
     return serialize_live_session(db, session)
 
 
-@router.patch("/live-sessions/{session_id}/pin-product", response_model=LiveSessionResponse)
-def pin_product(session_id: str, payload: LiveSessionPinProductRequest, db: Session = Depends(get_db)) -> dict:
+def pin_product(session_id: str, payload: LiveSessionPinProductRequest, db: Session) -> dict:
     session = db.get(LiveSession, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_NOT_FOUND", "message": "Live session not found."})
@@ -309,26 +304,22 @@ def get_stall_live_chat(stall_id: str, db: Session = Depends(get_db)) -> list[di
 
 
 @router.post("/live-sessions/{stall_id}/chat")
-def post_stall_live_chat(stall_id: str, payload: dict, db: Session = Depends(get_db)) -> dict:
+def post_stall_live_chat(stall_id: str, payload: dict, request: Request, db: Session = Depends(get_db)) -> dict:
+    user = current_user_from_request(request, db)
+    if user is None:
+        raise HTTPException(status_code=401, detail={"code": "UNAUTHORIZED", "message": "Login required."})
     session = get_active_live_session_for_stall(db, stall_id)
     if session is None:
         raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_NOT_ACTIVE", "message": "Live session is not active."})
     message_text = str(payload.get("message", "")).strip()
     if not message_text:
         raise HTTPException(status_code=400, detail={"code": "EMPTY_MESSAGE", "message": "Message cannot be empty."})
-    sender_id = str(payload.get("sender_id") or "").strip()
-    sender_name = str(payload.get("sender_name") or "").strip()
-    sender_role = str(payload.get("sender_role") or "user")
-    if not sender_id or not sender_name:
-        raise HTTPException(status_code=400, detail={"code": "INVALID_SENDER", "message": "sender_id and sender_name are required."})
-    if sender_role not in {"user", "vendor", "admin"}:
-        raise HTTPException(status_code=400, detail={"code": "INVALID_SENDER_ROLE", "message": "Invalid sender role."})
     message = LiveChatMessage(
         id=str(uuid4()),
         live_session_id=session.id,
-        sender_id=sender_id,
-        sender_name=sender_name,
-        sender_role=sender_role,
+        sender_id=user.id,
+        sender_name=user.name,
+        sender_role=user.role,
         message=message_text[:500],
         created_at=now_utc(),
     )

@@ -58,15 +58,9 @@ ankita-expoverse/
 9. Vendor dashboard
 10. Admin dashboard
 
-## Seeded role accounts
+## Role accounts
 
-Use these accounts for local role testing:
-
-```text
-Admin:  admin@ankitadesigns.in / admin123
-Vendor: vendor@ankitadesigns.in / vendor123
-User:   user@example.com / user123
-```
+There are no default accounts. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create an admin, and register shoppers and vendors in the app.
 
 Role entry points:
 
@@ -81,6 +75,7 @@ Copy `.env.example` and set values as needed.
 
 ### Backend
 - `DATABASE_URL`
+- `AUTH_SECRET` (required: at least 32 random characters, signs login tokens)
 - `REDIS_URL`
 - `LIVEKIT_API_KEY`
 - `LIVEKIT_API_SECRET`
@@ -183,6 +178,13 @@ EMAIL_OTP_DEBUG_RESPONSE=false
 ```
 
 Use port `465` with `SMTP_USE_SSL=true` and `SMTP_USE_TLS=false` when your mail server requires implicit SSL. For local testing only, set `EMAIL_OTP_DEBUG_RESPONSE=true`; the backend skips email delivery and returns the development code to the vendor form. Keep this flag `false` in production.
+
+### Run the backend tests
+
+```bash
+cd backend
+python -m unittest discover tests
+```
 
 ## Run the frontend
 
@@ -306,9 +308,6 @@ Production components do not import local seed data.
 - `PATCH /vendor/orders/{order_id}/status`
 
 ### Live sessions
-- `POST /live-sessions/start`
-- `POST /live-sessions/end`
-- `PATCH /live-sessions/{session_id}/pin-product`
 - `GET /live-sessions/stall/{stall_id}`
 - `GET /live-sessions/{stall_id}`
 - `POST /vendor/live/start`

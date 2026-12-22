@@ -199,8 +199,6 @@ def serialize_exhibition(db: Session, exhibition: Exhibition) -> dict:
         "start_at": to_iso(exhibition.start_at),
         "end_at": to_iso(exhibition.end_at),
         "status": countdown["status"],
-        "createdByAdminId": exhibition.created_by_admin_id,
-        "created_by_admin_id": exhibition.created_by_admin_id,
         "actual_started_at": to_iso(exhibition.actual_started_at),
         "paused_at": to_iso(exhibition.paused_at),
         "ended_at": to_iso(exhibition.ended_at),
@@ -473,7 +471,6 @@ def serialize_message(message: LiveChatMessage) -> dict:
     return {
         "id": message.id,
         "liveSessionId": message.live_session_id,
-        "senderId": message.sender_id,
         "senderName": message.sender_name,
         "senderRole": message.sender_role,
         "message": message.message,

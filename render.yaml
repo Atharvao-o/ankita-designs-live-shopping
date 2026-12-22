@@ -14,6 +14,8 @@ services:
         fromDatabase:
           name: ankita-designs-db
           property: connectionString
+      - key: AUTH_SECRET
+        generateValue: true
       - key: FRONTEND_URL
         sync: false
       - key: ALLOWED_ORIGINS

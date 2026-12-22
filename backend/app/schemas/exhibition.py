@@ -20,8 +20,6 @@ class ExhibitionResponse(BaseModel):
     start_at: str
     end_at: str
     status: str
-    createdByAdminId: str
-    created_by_admin_id: str
     actual_started_at: str | None = None
     paused_at: str | None = None
     ended_at: str | None = None

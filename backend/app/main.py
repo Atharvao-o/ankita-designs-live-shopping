@@ -25,6 +25,7 @@ from app.routes import (
     user,
     vendor,
 )
+from app.services.auth_context import auth_secret
 
 
 settings = get_settings()
@@ -80,6 +81,7 @@ app.add_middleware(
 
 @app.on_event("startup")
 def startup() -> None:
+    auth_secret()  # Refuse to start without a signing secret.
     init_database()
 
 

@@ -40,9 +40,6 @@ class LiveSessionPinProductRequest(BaseModel):
 
 
 class LiveKitTokenRequest(BaseModel):
-    room_name: str
-    identity: str
-    role: str
     stall_id: str
 
 
