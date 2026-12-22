@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { AdminAdvertisementsPageContent } from "@/components/admin/admin-advertisements-page";
 

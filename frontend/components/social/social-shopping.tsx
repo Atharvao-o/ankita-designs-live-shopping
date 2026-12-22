@@ -1,29 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Bookmark,
-  BookmarkCheck,
-  Compass,
-  Heart,
-  Home,
-  MessageCircle,
-  MoreHorizontal,
-  PackageOpen,
-  ReceiptText,
-  Send,
-  Settings,
-  ShoppingBag,
-  Store,
-  UserRound
-} from "lucide-react";
-import { CartDrawer } from "@/components/cart/cart-drawer";
-import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { Bookmark, ChevronRight, Heart, LayoutDashboard, LogOut, ReceiptText, Send, Settings, Store, UserRound } from "lucide-react";
+import { PageHeading, ShopperShell } from "@/components/layout/shopper-shell";
 import { AppImage } from "@/components/ui/app-image";
-import { AppBrand, LiveBadge, PremiumProductCard, ProductRail, StoryCircle, VendorBoutiqueHeader } from "@/components/ui/app-primitives";
 import {
+  AppEmptyState,
+  AppLoadingState,
+  AppStatusPill,
+  LiveBadge,
+  Notice,
+  PremiumProductCard,
+  ProductRail,
+  StoryCircle,
+  VendorBoutiqueHeader
+} from "@/components/ui/app-primitives";
+import { buttonStyles } from "@/components/ui/button";
+import {
+  isApiNotFoundError,
   addCartItem,
   followVendor,
   getExhibitions,
@@ -78,8 +73,6 @@ type SocialData = {
   posts: SocialPost[];
   realPosts: VendorPost[];
 };
-
-const categoryLinks = ["Saree", "Kurti", "Jewellery", "White Metal", "Pooja Material", "Home Decor", "Food Products", "Cosmetics"];
 
 function shuffleList<T>(items: T[]): T[] {
   return [...items].sort(() => Math.random() - 0.5);
@@ -170,7 +163,7 @@ export function useSocialShoppingData(limitProducts = 30) {
         setNextCursor(feedResult.status === "fulfilled" ? feedResult.value.nextCursor ?? null : null);
         setError(
           feedResult.status === "rejected" && productResult.status === "rejected" && stallResult.status === "rejected" && exhibitionResult.status === "rejected"
-            ? "Social shopping data is unavailable. Start the backend to load vendors, products, and events."
+            ? "We couldn't load products right now. Check your connection and try again."
             : ""
         );
       })
@@ -207,516 +200,322 @@ export function useSocialShoppingData(limitProducts = 30) {
   return { ...data, isLoading, isLoadingMore, hasMore: Boolean(nextCursor), loadMore, error };
 }
 
-export function SocialShell({ children, rightRail }: { children: React.ReactNode; rightRail?: React.ReactNode }) {
-  return (
-    <main className="app-page pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      <SocialTopBar />
-      <div className="app-container grid gap-0 py-0 sm:gap-6 sm:py-4 lg:grid-cols-[220px_minmax(0,620px)_280px] lg:py-6">
-        <SocialSidebar />
-        <section className="min-w-0">{children}</section>
-        <aside className="hidden min-w-0 lg:block">{rightRail ?? <SocialSuggestions />}</aside>
-      </div>
-      <SocialBottomNav />
-      <CartDrawer />
-    </main>
-  );
-}
-
-function SocialTopBar() {
-  const openCart = useExpoStore((state) => state.openCart);
-  return (
-    <header className="app-topbar sticky top-0 z-40 border-b">
-      <div className="app-container flex h-[58px] items-center gap-2.5 sm:h-auto sm:py-3">
-        <AppBrand context="Social Shopping" compact className="flex-1 sm:flex-none" />
-        <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle className="h-10 w-10 rounded-2xl" />
-          <button type="button" onClick={openCart} className="app-icon-button h-10 w-10 shadow-none" aria-label="Open cart">
-            <ShoppingBag className="h-5 w-5 sm:h-[22px] sm:w-[22px]" />
-          </button>
-          <Link href="/profile" className="app-icon-button hidden h-10 w-10 shadow-none sm:grid" aria-label="Profile">
-            <UserRound className="h-5 w-5" />
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function SocialSidebar() {
-  const pathname = usePathname();
-  const items = [
-    { label: "Home", href: "/", icon: Home },
-    { label: "Explore", href: "/explore", icon: Compass },
-    { label: "Events", href: "/exhibitions", icon: Store },
-    { label: "Orders", href: "/orders", icon: ReceiptText },
-    { label: "Profile", href: "/profile", icon: UserRound },
-    { label: "Settings", href: "/profile/settings", icon: Settings }
-  ];
-
-  return (
-    <aside className="app-card sticky top-[86px] hidden h-fit p-3 lg:block">
-      <div className="app-card-flat mb-3 p-4">
-        <p className="app-section-eyebrow text-primary">Shop socially</p>
-        <p className="mt-2 text-lg font-black leading-5">Follow vendors, discover drops, buy from live sellers.</p>
-      </div>
-      <nav className="grid gap-1" aria-label="Social shopping navigation">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-black transition",
-                active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
-              )}
-            >
-              <Icon className="h-5 w-5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </aside>
-  );
-}
-
-function SocialBottomNav() {
-  const pathname = usePathname();
-  const openCart = useExpoStore((state) => state.openCart);
-  const items = [
-    { label: "Home", href: "/", icon: Home },
-    { label: "Explore", href: "/explore", icon: Compass },
-    { label: "Orders", href: "/orders", icon: ReceiptText },
-    { label: "Profile", href: "/profile", icon: UserRound }
-  ];
-
-  return (
-    <nav className="app-bottom-nav fixed inset-x-3 bottom-3 z-50 rounded-[28px] border px-2 pb-[calc(0.45rem+env(safe-area-inset-bottom))] pt-2 md:hidden" aria-label="Mobile social navigation">
-      <div className="grid grid-cols-5 items-end gap-1">
-        {items.slice(0, 2).map((item) => <SocialBottomLink key={item.href} item={item} active={pathname === item.href} />)}
-        <button type="button" onClick={openCart} className="app-press -mt-6 flex min-h-16 flex-col items-center justify-center gap-1 rounded-[24px] bg-primary text-primary-foreground shadow-[var(--shadow-hover)]" aria-label="Open cart">
-          <ShoppingBag className="h-5 w-5" />
-          <span className="text-[10px] font-black">Cart</span>
-        </button>
-        {items.slice(2).map((item) => <SocialBottomLink key={item.href} item={item} active={pathname === item.href || pathname.startsWith(`${item.href}/`)} />)}
-      </div>
-    </nav>
-  );
-}
-
-function SocialBottomLink({ item, active }: { item: { label: string; href: string; icon: typeof Home }; active: boolean }) {
-  const Icon = item.icon;
-  return (
-    <Link href={item.href} className={cn("app-press flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl transition", active ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
-      <Icon className={cn("h-5 w-5", active && item.href === "/" && "fill-current")} />
-      <span className="text-[10px] font-black">{item.label}</span>
-    </Link>
-  );
-}
-
 export function StoriesRow({ stalls, exhibitions }: { stalls: Stall[]; exhibitions: Exhibition[] }) {
   const stories = useMemo(() => {
     const vendorStories = stalls.map((stall) => ({
       id: stall.id,
-      href: `/stalls/${stall.id}/store`,
+      href: isStallLive(stall) ? `/live/${stall.id}` : `/stalls/${stall.id}/store`,
       title: stall.vendorName || stall.assignedVendorName || stall.name,
-      image: stall.vendorLogo || stall.bannerImage || stall.image || "/stalls/stall-placeholder.png",
-      live: stall.liveStatus === "live" || stall.status === "live",
-      type: "vendor"
+      image: stall.vendorLogo || stall.bannerImage || stall.image,
+      live: isStallLive(stall)
     }));
-    const eventStories = exhibitions
-      .filter((exhibition) => exhibition.status !== "draft" && exhibition.status !== "cancelled")
-      .map((exhibition) => ({
-        id: exhibition.id,
-        href: `/exhibition/${exhibition.id}`,
-        title: exhibition.title,
-        image: exhibition.bannerImage || "/stalls/stall-placeholder.png",
-        live: exhibition.status === "live",
-        type: "event"
-      }));
-    const liveStories = vendorStories.filter((story) => story.live);
-    const otherStories = shuffleList([...vendorStories.filter((story) => !story.live), ...eventStories]);
-    return [...shuffleList(liveStories), ...otherStories].slice(0, 24);
+    const eventStories = exhibitions.map((exhibition) => ({
+      id: exhibition.id,
+      href: `/exhibition/${exhibition.id}`,
+      title: exhibition.title,
+      image: exhibition.bannerImage,
+      live: false
+    }));
+    return [...vendorStories.filter((story) => story.live), ...vendorStories.filter((story) => !story.live), ...eventStories].slice(0, 24);
   }, [exhibitions, stalls]);
 
   if (!stories.length) return null;
 
   return (
-    <section className="app-slide-in border-b border-border bg-card px-2.5 py-3 sm:rounded-lg sm:border sm:px-4" aria-label="Vendor stories">
-      <div className="app-no-scrollbar flex touch-pan-x snap-x gap-3 overflow-x-auto overscroll-x-contain scroll-smooth py-0.5">
+    <section aria-label="Stalls and events">
+      <div className="app-no-scrollbar app-fade-x -mx-1 flex snap-x gap-3 overflow-x-auto px-1 py-1 pr-10">
         {stories.map((story) => (
-          <StoryCircle
-            key={`${story.type}-${story.id}`}
-            href={story.href}
-            image={story.image}
-            title={story.title}
-            subtitle={story.type === "event" ? "Event" : "Vendor"}
-            live={story.live}
-          />
+          <StoryCircle key={`${story.href}-${story.id}`} href={story.href} image={story.image} title={story.title} live={story.live} />
         ))}
       </div>
     </section>
   );
 }
 
+function goToLogin(next: string) {
+  window.location.href = `/login?next=${encodeURIComponent(next)}`;
+}
+
 export function FeedCard({ post }: { post: SocialPost }) {
   const currentUser = useExpoStore((state) => state.currentUser);
-  const setCartItems = useExpoStore((state) => state.setCartItems);
-  const openCart = useExpoStore((state) => state.openCart);
   const [viewPost, setViewPost] = useState(post);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState("");
+  const { addToCart, adding } = useAddToCart((text) => setMessage({ text, error: true }));
   const product = viewPost.product;
+  const vendorPath = `/v/${viewPost.vendorSlug}`;
+  const path = viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : vendorPath;
   const discount = product && product.compareAtPrice > product.price ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100) : 0;
 
   useEffect(() => {
     setViewPost(post);
   }, [post]);
 
-  const requireLogin = (next: string) => {
-    window.location.href = `/login?next=${encodeURIComponent(next)}`;
-  };
-
-  const addToCart = async () => {
-    if (!product) return;
-    if (!currentUser) {
-      requireLogin(`/product/${product.id}`);
-      return;
-    }
-    setBusy("cart");
-    setMessage("");
+  const act = async (name: string, next: string, action: () => Promise<void>) => {
+    if (!currentUser) return goToLogin(next);
+    setBusy(name);
+    setMessage(null);
     try {
-      const items = await addCartItem(product.id, 1);
-      setCartItems(items);
-      openCart();
-      setMessage("Added to cart.");
+      await action();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not add product.");
+      setMessage({ text: error instanceof Error ? error.message : "That did not work. Please try again.", error: true });
     } finally {
       setBusy("");
     }
   };
 
-  const toggleLike = async () => {
-    if (!currentUser) {
-      requireLogin(viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : `/v/${viewPost.vendorSlug}`);
-      return;
-    }
-    if (!viewPost.realPostId) {
-      setViewPost((current) => ({
-        ...current,
-        likedByMe: !current.likedByMe,
-        likeCount: Math.max(0, current.likeCount + (current.likedByMe ? -1 : 1))
-      }));
-      setMessage("");
-      return;
-    }
-    setBusy("like");
-    try {
-      const updated = viewPost.likedByMe ? await unlikePost(viewPost.realPostId) : await likePost(viewPost.realPostId);
-      setViewPost(postFromVendorPost(updated));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update like.");
-    } finally {
-      setBusy("");
-    }
-  };
+  const toggleLike = () =>
+    act("like", path, async () => {
+      if (!viewPost.realPostId) return;
+      setViewPost(postFromVendorPost(viewPost.likedByMe ? await unlikePost(viewPost.realPostId) : await likePost(viewPost.realPostId)));
+    });
 
-  const sharePost = async () => {
-    const path = viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : `/v/${viewPost.vendorSlug}`;
-    const url = typeof window !== "undefined" ? new URL(path, window.location.origin).toString() : path;
-    setMessage("");
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: product?.title || viewPost.vendorName,
-          text: viewPost.caption || "See this vendor on Ankita Designs.",
-          url
-        });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setMessage("Link copied.");
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setMessage("Could not share this post.");
-    }
-  };
-
-  const toggleSave = async () => {
-    if (!currentUser) {
-      requireLogin(viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : "/");
-      return;
-    }
-    setBusy("save");
-    try {
+  const toggleSave = () =>
+    act("save", path, async () => {
       if (viewPost.realPostId) {
-        const updated = viewPost.savedByMe ? await unsavePost(viewPost.realPostId) : await savePost(viewPost.realPostId);
-        setViewPost(postFromVendorPost(updated));
+        setViewPost(postFromVendorPost(viewPost.savedByMe ? await unsavePost(viewPost.realPostId) : await savePost(viewPost.realPostId)));
       } else if (product) {
         await (viewPost.savedByMe ? unsaveProduct(product.id) : saveProduct(product.id));
         setViewPost((current) => ({ ...current, savedByMe: !current.savedByMe }));
       }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save item.");
-    } finally {
-      setBusy("");
-    }
-  };
+    });
 
-  const toggleFollow = async () => {
-    if (!viewPost.vendorId) return;
-    if (!currentUser) {
-      requireLogin(`/v/${viewPost.vendorSlug}`);
-      return;
-    }
-    setBusy("follow");
-    try {
+  const toggleFollow = () =>
+    act("follow", vendorPath, async () => {
+      if (!viewPost.vendorId) return;
       await (viewPost.followingVendor ? unfollowVendor(viewPost.vendorId) : followVendor(viewPost.vendorId));
       setViewPost((current) => ({ ...current, followingVendor: !current.followingVendor }));
+    });
+
+  const sharePost = async () => {
+    const url = new URL(path, window.location.origin).toString();
+    setMessage(null);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product?.title || viewPost.vendorName, text: viewPost.caption, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setMessage({ text: "Link copied." });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update follow state.");
-    } finally {
-      setBusy("");
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setMessage({ text: "Could not share this post.", error: true });
     }
   };
 
   return (
-    <article className="app-card app-hover-lift app-slide-in overflow-hidden text-card-foreground">
-      <div className="flex min-h-12 items-center gap-2.5 px-3 py-2 sm:min-h-14 sm:gap-3 sm:p-4">
-        <Link href={`/v/${viewPost.vendorSlug}`} className="story-ring grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-secondary text-[11px] font-black text-secondary-foreground sm:h-11 sm:w-11 sm:text-sm">
-          {viewPost.stall?.vendorLogo ? <AppImage src={viewPost.stall.vendorLogo} alt={viewPost.vendorName} className="h-full w-full object-cover" /> : viewPost.vendorName.slice(0, 1).toUpperCase()}
+    <article className="app-card overflow-hidden">
+      <header className="flex items-center gap-3 p-3 sm:px-4">
+        <Link href={vendorPath} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control">
+          <VendorAvatar name={viewPost.vendorName} image={viewPost.stall?.vendorLogo} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-bold text-foreground">{viewPost.vendorName}</span>
+            {viewPost.stall?.category ? <span className="block truncate text-xs text-muted-foreground">{viewPost.stall.category}</span> : null}
+          </span>
         </Link>
-        <div className="min-w-0 flex-1">
-          <Link href={`/v/${viewPost.vendorSlug}`} className="block truncate text-[13px] font-black text-foreground hover:text-primary sm:text-sm">{viewPost.vendorName}</Link>
-          <p className="truncate text-[11px] font-medium text-muted-foreground sm:text-xs sm:font-semibold">{viewPost.postType || viewPost.stall?.category || "Small business"} | Verified seller</p>
-        </div>
-        {viewPost.vendorId ? (
-          <button type="button" onClick={toggleFollow} disabled={busy === "follow"} className="px-1.5 py-1 text-xs font-black text-primary transition hover:opacity-70 sm:rounded-full sm:border sm:border-border sm:bg-background sm:px-3 sm:text-foreground sm:hover:border-primary sm:hover:text-primary">
+        {isStallLive(viewPost.stall) && viewPost.stallId ? (
+          <Link href={`/live/${viewPost.stallId}`} className="inline-flex min-h-11 items-center rounded-control"><LiveBadge label="Watch live" /></Link>
+        ) : viewPost.vendorId ? (
+          <button type="button" onClick={toggleFollow} disabled={busy === "follow"} aria-pressed={viewPost.followingVendor} className={buttonStyles("secondary", "px-4")}>
             {viewPost.followingVendor ? "Following" : "Follow"}
           </button>
         ) : null}
-        {(viewPost.stall?.liveStatus === "live" || viewPost.stall?.status === "live") && viewPost.stallId ? (
-          <Link href={`/live/${viewPost.stallId}`}><LiveBadge label="Live" /></Link>
-        ) : null}
-        <MoreHorizontal className="h-5 w-5 shrink-0 text-foreground sm:hidden" aria-hidden="true" />
-      </div>
-      <Link href={viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : `/v/${viewPost.vendorSlug}`} className="block bg-muted">
-        <div className="relative aspect-[4/5] sm:aspect-square">
-          <AppImage src={viewPost.mediaUrl} alt={product?.title || viewPost.caption || viewPost.vendorName} fallbackSrc="/products/product-placeholder.png" className="absolute inset-0 h-full w-full rounded-none object-cover transition duration-500 hover:scale-105" />
-          {discount ? <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-xs font-black text-primary-foreground">{discount}% off</span> : null}
-          {product ? <span className="absolute bottom-3 left-3 rounded-full bg-black/72 px-3 py-1 text-xs font-black text-white">Quick shop</span> : null}
-        </div>
+      </header>
+
+      <Link href={path} className="relative block aspect-square bg-muted" aria-label={`Open ${product?.title || "post"}`}>
+        <AppImage src={viewPost.mediaUrl} alt={product?.title || viewPost.caption || viewPost.vendorName} className="absolute inset-0 h-full w-full !rounded-none" />
+        {discount ? <span className="absolute left-3 top-3 rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground">{discount}% off</span> : null}
       </Link>
-      <div className="px-3 pb-3 pt-2.5 sm:p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 text-foreground sm:gap-4">
-            <button type="button" onClick={toggleLike} disabled={busy === "like"} className={cn("app-press transition hover:text-primary", viewPost.likedByMe && "scale-110 text-primary")} aria-label="Like post">
-              <Heart className={cn("h-[22px] w-[22px] sm:h-[25px] sm:w-[25px]", viewPost.likedByMe && "fill-current")} />
-            </button>
-            <Link href={viewPost.realPostId ? `/p/${viewPost.realPostId}` : product ? `/product/${product.id}` : `/v/${viewPost.vendorSlug}`} className="app-press transition hover:text-primary" aria-label="Open post">
-              <MessageCircle className="h-[22px] w-[22px] sm:h-[25px] sm:w-[25px]" />
-            </Link>
-            <button type="button" onClick={sharePost} className="app-press transition hover:text-primary" aria-label="Share post">
-              <Send className="h-[21px] w-[21px] sm:h-[24px] sm:w-[24px]" />
-            </button>
-            {viewPost.stallId ? <Link href={`/stalls/${viewPost.stallId}/store`} className="hidden transition hover:text-primary sm:block" aria-label="Open vendor stall"><Store className="h-6 w-6" /></Link> : null}
-          </div>
-          <button type="button" onClick={toggleSave} disabled={busy === "save"} className={cn("app-press text-foreground transition hover:text-primary", viewPost.savedByMe && "scale-110 text-primary")} aria-label="Save post">
-            {viewPost.savedByMe ? <BookmarkCheck className="h-[22px] w-[22px] sm:h-[25px] sm:w-[25px]" /> : <Bookmark className="h-[22px] w-[22px] sm:h-[25px] sm:w-[25px]" />}
+
+      <div className="px-3 pb-4 pt-1.5 sm:px-4">
+        <div className="-mx-2 flex items-center">
+          {viewPost.realPostId ? (
+            <>
+              <button type="button" onClick={toggleLike} disabled={busy === "like"} aria-pressed={viewPost.likedByMe} aria-label={viewPost.likedByMe ? "Unlike" : "Like"} className={cn("app-icon-button", viewPost.likedByMe && "text-primary")}>
+                <Heart className={cn("h-6 w-6", viewPost.likedByMe && "fill-current")} aria-hidden />
+              </button>
+              {viewPost.likeCount ? <span className="mr-2 text-sm font-semibold">{viewPost.likeCount}<span className="sr-only"> likes</span></span> : null}
+            </>
+          ) : null}
+          <button type="button" onClick={sharePost} className="app-icon-button" aria-label="Share">
+            <Send className="h-[22px] w-[22px]" aria-hidden />
+          </button>
+          <button type="button" onClick={toggleSave} disabled={busy === "save"} aria-pressed={viewPost.savedByMe} aria-label={viewPost.savedByMe ? "Remove from saved" : "Save"} className={cn("app-icon-button ml-auto", viewPost.savedByMe && "text-primary")}>
+            <Bookmark className={cn("h-6 w-6", viewPost.savedByMe && "fill-current")} aria-hidden />
           </button>
         </div>
-        <p className="mt-2 text-xs font-black text-foreground sm:mt-3 sm:text-sm">{viewPost.likeCount ? `${viewPost.likeCount} likes` : "Be the first to like this"}</p>
-        <div className="mt-2 flex items-start justify-between gap-4 sm:mt-3">
-          <div className="min-w-0">
-            <p className="line-clamp-2 text-[13px] leading-5 text-foreground">
-              <Link href={`/v/${viewPost.vendorSlug}`} className="mr-1.5 font-black hover:text-primary">{viewPost.vendorName}</Link>
-              <span className="font-medium">{viewPost.caption}</span>
-            </p>
-            {product ? <Link href={`/product/${product.id}`} className="mt-2 block line-clamp-1 text-sm font-black leading-5 text-foreground hover:text-primary sm:text-lg sm:leading-6">{product.title}</Link> : null}
-            {product ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:mt-2">
-                <span className="text-base font-black text-foreground sm:text-xl">{formatPrice(product.price)}</span>
-                {discount ? <span className="text-sm font-bold text-muted-foreground line-through">{formatPrice(product.compareAtPrice)}</span> : null}
-                <span className="hidden rounded-full bg-secondary px-2.5 py-1 text-[11px] font-black text-secondary-foreground sm:inline-flex">{product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}</span>
-              </div>
-            ) : null}
-          </div>
-          {product ? (
-            <button type="button" onClick={addToCart} disabled={busy === "cart" || product.stock <= 0} className="app-press shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-black text-primary-foreground transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55 sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm">
-              {busy === "cart" ? "Adding" : "Add to cart"}
+
+        {product ? (
+          <div className="mt-1 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <Link href={`/product/${product.id}`} className="line-clamp-2 py-1 text-base font-bold leading-6 text-foreground hover:text-primary">{product.title}</Link>
+              <Price product={product} className="mt-0.5" />
+            </div>
+            <button type="button" onClick={() => void addToCart(product, viewPost.vendorName)} disabled={adding || product.stock <= 0} className={buttonStyles("primary", "shrink-0")}>
+              {product.stock <= 0 ? "Sold out" : adding ? "Adding…" : "Add to cart"}
             </button>
-          ) : null}
-        </div>
-        {message ? <p className="mt-3 rounded-2xl border border-border bg-secondary px-3 py-2 text-xs font-black text-secondary-foreground">{message}</p> : null}
+          </div>
+        ) : null}
+        {viewPost.caption ? <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">{viewPost.caption}</p> : null}
+        {message ? <Notice tone={message.error ? "error" : "success"} className="mt-3">{message.text}</Notice> : null}
       </div>
     </article>
   );
 }
 
-export function ExploreGrid({ posts }: { posts: SocialPost[] }) {
-  if (!posts.length) return <SocialEmptyState title="No posts to explore yet" description="Approved vendor posts and products will appear here when available." />;
+function isStallLive(stall?: Stall | null) {
+  return stall?.liveStatus === "live" || stall?.status === "live";
+}
+
+/** Guests get a local cart and are asked to log in at checkout; members use the server cart. */
+export function useAddToCart(onError: (message: string) => void) {
+  const currentUser = useExpoStore((state) => state.currentUser);
+  const setCartItems = useExpoStore((state) => state.setCartItems);
+  const addLocalItem = useExpoStore((state) => state.addToCart);
+  const openCart = useExpoStore((state) => state.openCart);
+  const [addingId, setAddingId] = useState("");
+
+  const addToCart = async (product: Product, vendorName: string) => {
+    if (!currentUser) {
+      addLocalItem({
+        id: product.id,
+        title: product.title,
+        price: product.price,
+        quantity: 1,
+        vendorName,
+        image: product.images[0] || "/products/product-placeholder.png",
+        vendorId: product.vendorId,
+        stallId: product.stallId
+      });
+      openCart();
+      return;
+    }
+    setAddingId(product.id);
+    try {
+      setCartItems(await addCartItem(product.id, 1));
+      openCart();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Could not add this product to your cart.");
+    } finally {
+      setAddingId("");
+    }
+  };
+
+  return { addToCart, addingId, adding: Boolean(addingId) };
+}
+
+function VendorAvatar({ name, image, className }: { name: string; image?: string | null; className?: string }) {
   return (
-    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
-      {posts.map((post, index) => (
-        <Link key={post.id} href={post.realPostId ? `/p/${post.realPostId}` : post.product ? `/product/${post.product.id}` : `/v/${post.vendorSlug}`} className={cn("group relative overflow-hidden rounded-2xl bg-muted", index % 7 === 0 && "row-span-2")}>
-          <div className={cn("relative", index % 7 === 0 ? "aspect-[3/4]" : "aspect-square")}>
-            <AppImage src={post.mediaUrl} alt={post.product?.title || post.caption || post.vendorName} fallbackSrc="/products/product-placeholder.png" className="absolute inset-0 h-full w-full rounded-none object-cover transition group-hover:scale-105" />
-            <div className="absolute inset-x-0 bottom-0 bg-black/80 p-2 text-white opacity-0 transition group-hover:opacity-100">
-              <p className="line-clamp-1 text-xs font-black">{post.product?.title || post.vendorName}</p>
-              {post.product ? <p className="text-[11px] font-bold">{formatPrice(post.product.price)}</p> : null}
-            </div>
-          </div>
-        </Link>
-      ))}
+    <span className={cn("grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-bold text-secondary-foreground", className)}>
+      {image ? <AppImage src={image} alt="" fallbackSrc="/avatars/default-avatar.png" className="h-full w-full !rounded-full" /> : name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+function Price({ product, className, large = false }: { product: Product; className?: string; large?: boolean }) {
+  return (
+    <p className={cn("flex flex-wrap items-baseline gap-x-2", className)}>
+      <span className={cn("font-bold text-foreground", large ? "text-3xl" : "text-lg")}>{formatPrice(product.price)}</span>
+      {product.compareAtPrice > product.price ? <span className="text-sm text-muted-foreground line-through">{formatPrice(product.compareAtPrice)}</span> : null}
+    </p>
+  );
+}
+
+export function ExploreGrid({ posts }: { posts: SocialPost[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+      {posts.map((post) =>
+        post.product && !post.realPostId ? (
+          <PremiumProductCard
+            key={post.id}
+            href={`/product/${post.product.id}`}
+            image={post.mediaUrl}
+            title={post.product.title}
+            price={post.product.price}
+            compareAtPrice={post.product.compareAtPrice}
+            stock={post.product.stock}
+            vendorName={post.vendorName}
+          />
+        ) : (
+          <Link key={post.id} href={post.realPostId ? `/p/${post.realPostId}` : `/v/${post.vendorSlug}`} className="app-card app-hover-lift group flex flex-col overflow-hidden">
+            <AppImage src={post.mediaUrl} alt="" className="aspect-square w-full !rounded-none bg-muted" />
+            <span className="block p-3">
+              <span className="block truncate text-xs text-muted-foreground">{post.vendorName}</span>
+              <span className="mt-0.5 line-clamp-2 text-sm font-semibold leading-5 text-foreground group-hover:text-primary">{post.product?.title || post.caption || "View post"}</span>
+              {post.product ? <span className="mt-2 block text-base font-bold">{formatPrice(post.product.price)}</span> : null}
+            </span>
+          </Link>
+        )
+      )}
     </div>
   );
 }
 
-export function SocialSuggestions() {
-  const { products, stalls, exhibitions, isLoading } = useSocialShoppingData(8);
-  const liveSellers = stalls.filter((stall) => stall.liveStatus === "live" || stall.status === "live");
-  const featuredProducts = products.slice(0, 3);
-
+export function FeedSidebar({ stalls, exhibitions }: { stalls: Stall[]; exhibitions: Exhibition[] }) {
+  const sortedStalls = [...stalls].sort((a, b) => Number(isStallLive(b)) - Number(isStallLive(a))).slice(0, 5);
   return (
-    <div className="sticky top-[86px] grid gap-4">
-      <section className="boutique-header p-4">
-        <div className="relative z-10">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-black uppercase text-white/64">Discovery rail</p>
-            <LiveBadge label={liveSellers.length ? `${liveSellers.length} live` : "Live stage"} className="min-h-6 px-2 text-[10px]" />
-          </div>
-          <h2 className="mt-3 text-2xl font-black leading-tight text-white">Shopping is happening now</h2>
-          <p className="mt-2 text-sm font-semibold leading-6 text-white/68">
-            Jump between sellers, product drops, and exhibition rooms from one rail.
-          </p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-2xl border border-white/14 bg-white/10 px-3 py-2 text-center">
-              <p className="text-lg font-black text-white">{stalls.length}</p>
-              <p className="text-[10px] font-bold uppercase text-white/58">Stalls</p>
-            </div>
-            <div className="rounded-2xl border border-white/14 bg-white/10 px-3 py-2 text-center">
-              <p className="text-lg font-black text-white">{products.length}</p>
-              <p className="text-[10px] font-bold uppercase text-white/58">Drops</p>
-            </div>
-            <div className="rounded-2xl border border-white/14 bg-white/10 px-3 py-2 text-center">
-              <p className="text-lg font-black text-white">{exhibitions.length}</p>
-              <p className="text-[10px] font-bold uppercase text-white/58">Events</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="app-card p-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-black text-foreground">Live sellers</h2>
-          {liveSellers.length ? <LiveBadge label="Live" className="min-h-6 px-2 text-[10px]" /> : null}
-        </div>
-        <div className="mt-3 grid gap-3">
-          {isLoading ? <p className="text-sm font-semibold text-muted-foreground">Loading suggestions...</p> : null}
-          {stalls.slice(0, 4).map((stall) => (
-            <Link key={stall.id} href={stall.liveStatus === "live" || stall.status === "live" ? `/live/${stall.id}` : `/stalls/${stall.id}/store`} className="app-press flex items-center gap-3 rounded-2xl p-2 transition hover:bg-secondary">
-              <span className={cn("grid h-11 w-11 place-items-center overflow-hidden rounded-full bg-muted", stall.liveStatus === "live" || stall.status === "live" ? "story-ring-live" : "story-ring")}>
-                <AppImage src={stall.vendorLogo || stall.bannerImage || stall.image || "/stalls/stall-placeholder.png"} alt={stall.name} fallbackSrc="/stalls/stall-placeholder.png" className="h-full w-full object-cover" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-black text-foreground">{stall.vendorName || stall.assignedVendorName || stall.name}</span>
-                <span className="block truncate text-xs font-semibold text-muted-foreground">{stall.category || "Vendor"}</span>
-              </span>
-              {stall.liveStatus === "live" || stall.status === "live" ? <LiveBadge label="Live" className="px-2 py-0.5 text-[10px]" /> : null}
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {featuredProducts.length ? (
+    <aside className="sticky top-24 hidden h-fit gap-6 lg:grid">
+      {sortedStalls.length ? (
         <section className="app-card p-4">
-          <h2 className="text-sm font-black text-foreground">Trending now</h2>
-          <div className="mt-3 grid gap-3">
-            {featuredProducts.map((product) => (
-              <Link key={product.id} href={`/product/${product.id}`} className="app-press grid grid-cols-[58px_minmax(0,1fr)] gap-3 rounded-2xl p-2 transition hover:bg-secondary">
-                <span className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
-                  <AppImage src={product.images[0] || "/products/product-placeholder.png"} alt={product.title} fallbackSrc="/products/product-placeholder.png" className="absolute inset-0 h-full w-full rounded-none object-cover" />
-                </span>
-                <span className="min-w-0">
-                  <span className="line-clamp-2 text-sm font-black text-foreground">{product.title}</span>
-                  <span className="mt-1 block text-xs font-black text-primary">{formatPrice(product.price)}</span>
-                </span>
-              </Link>
+          <h2 className="px-2 text-base font-bold text-foreground">Stalls to visit</h2>
+          <ul className="mt-2">
+            {sortedStalls.map((stall) => (
+              <li key={stall.id}>
+                <Link href={isStallLive(stall) ? `/live/${stall.id}` : `/stalls/${stall.id}/store`} className="flex min-h-14 items-center gap-3 rounded-control px-2 py-1.5 hover:bg-muted">
+                  <VendorAvatar name={stall.vendorName || stall.name} image={stall.vendorLogo || stall.bannerImage || stall.image} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-foreground">{stall.vendorName || stall.assignedVendorName || stall.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{stall.category}</span>
+                  </span>
+                  {isStallLive(stall) ? <LiveBadge label="Live" /> : null}
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ) : null}
-
-      <section className="app-card p-4">
-        <h2 className="text-sm font-black text-foreground">Shopping events</h2>
-        <div className="mt-3 grid gap-2">
-          {exhibitions.slice(0, 3).map((event) => (
-            <Link key={event.id} href={`/exhibition/${event.id}`} className="rounded-2xl border border-border bg-background p-3 transition hover:border-primary">
-              <p className="line-clamp-1 text-sm font-black text-foreground">{event.title}</p>
-              <p className="mt-1 text-xs font-bold capitalize text-muted-foreground">{event.status}</p>
-            </Link>
-          ))}
-          {!isLoading && !exhibitions.length ? <p className="text-sm font-semibold text-muted-foreground">No active events yet.</p> : null}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-export function SocialEmptyState({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="app-card border-dashed p-8 text-center">
-      <PackageOpen className="mx-auto h-10 w-10 text-primary" />
-      <h2 className="mt-4 text-xl font-black text-foreground">{title}</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm font-semibold leading-6 text-muted-foreground">{description}</p>
-    </div>
-  );
-}
-
-export function CategoryRail() {
-  return (
-    <div className="app-no-scrollbar flex gap-2 overflow-x-auto px-1 py-1">
-      {categoryLinks.map((category) => (
-        <Link key={category} href={`/explore?category=${encodeURIComponent(category)}`} className="app-press shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-black text-muted-foreground transition hover:border-primary hover:bg-secondary hover:text-secondary-foreground">
-          {category}
-        </Link>
-      ))}
-    </div>
+      {exhibitions.length ? (
+        <section className="app-card p-4">
+          <h2 className="px-2 text-base font-bold text-foreground">Events</h2>
+          <ul className="mt-2">
+            {exhibitions.slice(0, 4).map((event) => (
+              <li key={event.id}>
+                <Link href={`/exhibition/${event.id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-control px-2 py-1.5 hover:bg-muted">
+                  <span className="line-clamp-2 text-sm font-semibold text-foreground">{event.title}</span>
+                  <AppStatusPill status={event.status === "scheduled" ? "upcoming" : event.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </aside>
   );
 }
 
 export function PostDetailView({ postId }: { postId: string }) {
   const [post, setPost] = useState<VendorPost | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     getPostById(postId)
-      .then((response) => {
-        if (active) setPost(response);
-      })
-      .catch((errorValue) => {
-        if (active) setError(errorValue instanceof Error ? errorValue.message : "Post could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+      .then((response) => active && setPost(response))
+      .catch((errorValue) => active && setError(isApiNotFoundError(errorValue) ? "This post may have been removed, or the link is wrong." : "Check your connection and reload the page."));
     return () => {
       active = false;
     };
   }, [postId]);
 
-  if (isLoading) return <SocialShell><SocialEmptyState title="Loading post" description="Fetching this post from the social feed." /></SocialShell>;
-  if (error || !post) return <SocialShell><SocialEmptyState title="Post unavailable" description={error || "This post could not be found."} /></SocialShell>;
+  const socialPost = useMemo(() => (post ? postFromVendorPost(post) : null), [post]);
 
   return (
-    <SocialShell>
-      <FeedCard post={postFromVendorPost(post)} />
-    </SocialShell>
+    <ShopperShell back={{ href: "/explore", label: "Explore" }}>
+      <div className="mx-auto max-w-xl">
+        <h1 className="sr-only">{socialPost ? `Post by ${socialPost.vendorName}` : "Post"}</h1>
+        {socialPost ? <FeedCard post={socialPost} /> : error ? <AppEmptyState title="We couldn't open this post" description={error} actionHref="/explore" actionLabel="Explore products" /> : <div className="app-skeleton h-[620px] rounded-card" role="status" aria-label="Loading post" />}
+      </div>
+    </ShopperShell>
   );
 }
 
@@ -725,90 +524,127 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const [product, setProduct] = useState<Product | null>(null);
   const [stall, setStall] = useState<Stall | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [image, setImage] = useState(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
+  const [message, setMessage] = useState("");
+  const { addToCart, adding } = useAddToCart(setMessage);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getProduct(productId),
-      currentUser ? getUserSocial().catch(() => null) : Promise.resolve(null)
-    ])
-      .then(([productResponse, socialResponse]) => {
-        if (!active) return null;
-        setSaved(Boolean(socialResponse?.savedProducts.some((item) => item.id === productId)));
-        return productResponse;
-      })
-      .then(async (productResponse) => {
-        if (!active || !productResponse) return;
-        setProduct(productResponse);
-        const [stallResponse, relatedResponse] = await Promise.all([
-          getPublicStalls().then((stalls) => stalls.find((item) => item.id === productResponse.stallId) ?? null).catch(() => null),
-          getStallProducts(productResponse.stallId).catch(() => [])
-        ]);
+    setProduct(null);
+    setImage(0);
+    setError("");
+    getProduct(productId)
+      .then(async (response) => {
         if (!active) return;
-        setStall(stallResponse);
-        setRelated(relatedResponse.filter((item) => item.id !== productResponse.id).slice(0, 6));
+        setProduct(response);
+        const [stalls, products] = await Promise.all([getPublicStalls().catch(() => []), getStallProducts(response.stallId).catch(() => [])]);
+        if (!active) return;
+        setStall(stalls.find((item) => item.id === response.stallId) ?? null);
+        setRelated(products.filter((item) => item.id !== response.id && item.status === "active").slice(0, 8));
       })
-      .catch((errorValue) => {
-        if (active) setError(errorValue instanceof Error ? errorValue.message : "Product could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+      .catch((errorValue) => active && setError(isApiNotFoundError(errorValue) ? "It may have sold out or been removed by the vendor." : "Check your connection and reload the page."));
+    return () => {
+      active = false;
+    };
+  }, [productId]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    getUserSocial()
+      .then((social) => active && setSaved(social.savedProducts.some((item) => item.id === productId)))
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, [currentUser, productId]);
 
-  const toggleProductSave = async () => {
-    if (!product) return;
-    if (!currentUser) {
-      window.location.href = `/login?next=${encodeURIComponent(`/product/${product.id}`)}`;
-      return;
-    }
-    setSaveMessage("");
+  const toggleSave = async () => {
+    if (!currentUser) return goToLogin(`/product/${productId}`);
+    setMessage("");
     try {
-      await (saved ? unsaveProduct(product.id) : saveProduct(product.id));
+      await (saved ? unsaveProduct(productId) : saveProduct(productId));
       setSaved(!saved);
-      setSaveMessage(saved ? "Removed from saved products." : "Saved product.");
     } catch (errorValue) {
-      setSaveMessage(errorValue instanceof Error ? errorValue.message : "Could not update saved product.");
+      setMessage(errorValue instanceof Error ? errorValue.message : "Could not update saved products.");
     }
   };
 
-  if (isLoading) return <SocialEmptyState title="Loading product" description="Fetching product details from the marketplace." />;
-  if (error || !product) return <SocialEmptyState title="Product unavailable" description={error || "This product could not be found."} />;
+  const vendorName = product ? vendorNameForProduct(product, stall ? [stall] : []) : "";
+  const images = product?.images.length ? product.images : ["/products/product-placeholder.png"];
 
-  const post = postFromProduct(product, stall ? [stall] : []);
   return (
-    <SocialShell>
-      <FeedCard post={{ ...post, savedByMe: saved }} />
-      <div className="mt-4 rounded-[24px] border border-border bg-card p-4 shadow-soft">
-        <button type="button" onClick={toggleProductSave} className="w-full rounded-2xl border border-border bg-secondary px-5 py-3 text-sm font-black text-secondary-foreground transition hover:border-primary">
-          {saved ? "Remove saved product" : "Save product"}
-        </button>
-        {saveMessage ? <p className="mt-3 text-sm font-semibold text-muted-foreground">{saveMessage}</p> : null}
-      </div>
-      {related.length ? (
-        <ProductRail eyebrow="Vendor shelf" title="More from this vendor" className="mt-5">
-          {related.map((item) => (
-            <PremiumProductCard
-              key={item.id}
-              href={`/product/${item.id}`}
-              image={item.images[0] || "/products/product-placeholder.png"}
-              title={item.title}
-              price={item.price}
-              compareAtPrice={item.compareAtPrice > item.price ? item.compareAtPrice : undefined}
-              stockLabel={item.stock > 0 ? `${item.stock} in stock` : "Out of stock"}
-              className="w-[168px] shrink-0 sm:w-[190px]"
-            />
-          ))}
-        </ProductRail>
-      ) : null}
-    </SocialShell>
+    <ShopperShell back={{ href: "/explore", label: "Explore" }}>
+      {error ? (
+        <>
+          <h1 className="sr-only">Product unavailable</h1>
+          <AppEmptyState title="We couldn't open this product" description={error} actionHref="/explore" actionLabel="Explore products" />
+        </>
+      ) : !product ? (
+        <div className="grid gap-6 md:grid-cols-2 lg:gap-10" role="status" aria-label="Loading product">
+          <div className="app-skeleton aspect-square rounded-card" />
+          <div className="app-skeleton h-72 rounded-card" />
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-6 md:grid-cols-2 lg:gap-10">
+            <div>
+              <AppImage key={images[image]} src={images[image]} alt={product.title} priority className="aspect-square w-full bg-muted" />
+              {images.length > 1 ? (
+                <div className="app-no-scrollbar mt-3 flex gap-2 overflow-x-auto p-1">
+                  {images.map((src, index) => (
+                    <button key={src} type="button" onClick={() => setImage(index)} aria-label={`Show image ${index + 1} of ${images.length}`} aria-pressed={index === image} className={cn("h-16 w-16 shrink-0 overflow-hidden rounded-control border-2", index === image ? "border-primary" : "border-border")}>
+                      <AppImage src={src} alt="" className="h-full w-full !rounded-none" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div className="md:py-2">
+              <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground lg:text-3xl">{product.title}</h1>
+              <Price product={product} large className="mt-3" />
+              <p className={cn("mt-2 text-sm font-semibold", product.stock <= 0 ? "text-destructive" : product.stock <= 5 ? "text-warning" : "text-success")}>
+                {product.stock <= 0 ? "Sold out" : product.stock <= 5 ? `Only ${product.stock} left` : "In stock"}
+              </p>
+              <div className="mt-5 flex gap-2">
+                <button type="button" onClick={() => void addToCart(product, vendorName)} disabled={adding || product.stock <= 0} className={buttonStyles("primary", "min-h-12 flex-1")}>
+                  {product.stock <= 0 ? "Sold out" : adding ? "Adding…" : "Add to cart"}
+                </button>
+                <button type="button" onClick={toggleSave} aria-pressed={saved} className={buttonStyles("secondary", "min-h-12 gap-2 px-4")}>
+                  <Bookmark className={cn("h-5 w-5", saved && "fill-current text-primary")} aria-hidden />
+                  {saved ? "Saved" : "Save"}
+                </button>
+              </div>
+              {message ? <Notice tone="error" className="mt-3">{message}</Notice> : null}
+              {product.description ? <p className="mt-6 whitespace-pre-line text-base leading-7 text-foreground">{product.description}</p> : null}
+              <div className="mt-6 flex items-center gap-3 border-t border-border pt-5">
+                <VendorAvatar name={vendorName} image={stall?.vendorLogo} className="h-12 w-12" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Sold by</p>
+                  <p className="truncate font-bold text-foreground">{vendorName}</p>
+                </div>
+                <Link href={isStallLive(stall) ? `/live/${product.stallId}` : `/stalls/${product.stallId}/store`} className={buttonStyles("secondary", "px-4")}>
+                  {isStallLive(stall) ? "Watch live" : "Visit stall"}
+                </Link>
+              </div>
+            </div>
+          </div>
+          {related.length ? <ProductShelf title={`More from ${vendorName}`} products={related} className="mt-10" /> : null}
+        </>
+      )}
+    </ShopperShell>
+  );
+}
+
+function ProductShelf({ title, products, className }: { title: string; products: Product[]; className?: string }) {
+  return (
+    <ProductRail title={title} className={className}>
+      {products.map((item) => (
+        <PremiumProductCard key={item.id} href={`/product/${item.id}`} image={item.images[0]} title={item.title} price={item.price} compareAtPrice={item.compareAtPrice} stock={item.stock} className="w-44 shrink-0 snap-start sm:w-52" />
+      ))}
+    </ProductRail>
   );
 }
 
@@ -818,7 +654,6 @@ export function VendorProfileView({ vendorSlug }: { vendorSlug: string }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [stalls, setStalls] = useState<Stall[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
   const [followMessage, setFollowMessage] = useState("");
   const currentUser = useExpoStore((state) => state.currentUser);
   const currentVendor = useExpoStore((state) => state.currentVendor);
@@ -826,6 +661,7 @@ export function VendorProfileView({ vendorSlug }: { vendorSlug: string }) {
 
   useEffect(() => {
     let active = true;
+    setIsLoading(true);
     Promise.all([getVendorBySlug(vendorSlug), getVendorPostsBySlug(vendorSlug), getVendorProductsBySlug(vendorSlug), getVendorStallsBySlug(vendorSlug)])
       .then(([profileResponse, postResponse, productResponse, stallResponse]) => {
         if (!active) return;
@@ -834,9 +670,7 @@ export function VendorProfileView({ vendorSlug }: { vendorSlug: string }) {
         setProducts(productResponse);
         setStalls(stallResponse);
       })
-      .catch((errorValue) => {
-        if (active) setError(errorValue instanceof Error ? errorValue.message : "Vendor could not be loaded.");
-      })
+      .catch(() => undefined) // Falls through to catalogue data, then to the "not found" state below.
       .finally(() => {
         if (active) setIsLoading(false);
       });
@@ -845,309 +679,230 @@ export function VendorProfileView({ vendorSlug }: { vendorSlug: string }) {
     };
   }, [vendorSlug]);
 
+  // Catalogue items link to vendors by a slug made from their name, which the vendor API may not know.
   const fallbackPosts = useMemo(() => fallback.posts.filter((post) => post.vendorSlug === vendorSlug), [fallback.posts, vendorSlug]);
   const fallbackStall = useMemo(() => fallback.stalls.find((stall) => slugify(stall.assignedVendorId || stall.vendorId || stall.vendorName || stall.assignedVendorName || stall.name) === vendorSlug), [fallback.stalls, vendorSlug]);
-  const visiblePosts = posts.length ? posts : fallbackPosts;
-  const vendorName = profile?.displayName || visiblePosts[0]?.vendorName || fallbackStall?.vendorName || fallbackStall?.assignedVendorName || fallbackStall?.name || "Vendor profile";
-  const category = profile?.category || fallbackStall?.category || "Verified small business";
-  const liveStall = stalls.find((stall) => stall.liveStatus === "live" || stall.status === "live");
+  const visiblePosts = profile ? posts : fallbackPosts;
+  const vendorName = profile?.displayName || visiblePosts[0]?.vendorName || fallbackStall?.vendorName || fallbackStall?.assignedVendorName || fallbackStall?.name || "";
+  const liveStall = stalls.find(isStallLive);
   const storeStall = stalls[0] || fallbackStall;
-  const isOwnVendorProfile = Boolean(currentVendor?.id && profile?.vendorId === currentVendor.id);
+  const isOwnProfile = Boolean(currentVendor?.id && profile?.vendorId === currentVendor.id);
 
   const toggleFollow = async () => {
     if (!profile) return;
-    if (!currentUser) {
-      window.location.href = `/login?next=${encodeURIComponent(`/v/${vendorSlug}`)}`;
-      return;
-    }
+    if (!currentUser) return goToLogin(`/v/${vendorSlug}`);
     setFollowMessage("");
     try {
       const result = profile.followingByMe ? await unfollowVendor(profile.vendorId) : await followVendor(profile.vendorId);
       setProfile({ ...profile, followingByMe: result.following, followerCount: result.followerCount });
     } catch (errorValue) {
-      setFollowMessage(errorValue instanceof Error ? errorValue.message : "Could not update follow state.");
+      setFollowMessage(errorValue instanceof Error ? errorValue.message : "Could not update who you follow.");
     }
   };
 
+  if (!vendorName) {
+    return (
+      <ShopperShell back={{ href: "/explore", label: "Explore" }}>
+        <h1 className="sr-only">Vendor</h1>
+        {isLoading || fallback.isLoading ? (
+          <div className="app-skeleton h-96 rounded-card" role="status" aria-label="Loading vendor" />
+        ) : (
+          <AppEmptyState icon={Store} title="We couldn't find this vendor" description="They may have closed their stall, or the link is wrong." actionHref="/explore" actionLabel="Explore products" />
+        )}
+      </ShopperShell>
+    );
+  }
+
   return (
-    <SocialShell>
+    <ShopperShell back={{ href: "/explore", label: "Explore" }}>
       <VendorBoutiqueHeader
         banner={profile?.bannerImageUrl || fallbackStall?.bannerImage || fallbackStall?.image}
         logo={profile?.profileImageUrl || fallbackStall?.vendorLogo}
-        title={vendorName}
-        category={category}
-        description={profile?.bio || "A curated digital stall from the Ankita Designs live shopping bazaar."}
+        title={vendorName || "Vendor"}
+        category={profile?.category || fallbackStall?.category}
+        description={profile?.bio}
         live={Boolean(liveStall)}
-        stats={[
-          { label: "Posts", value: profile?.postCount ?? visiblePosts.length },
-          { label: "Products", value: profile?.productCount ?? products.length },
-          { label: "Followers", value: profile?.followerCount ?? 0 }
-        ]}
+        verified={Boolean(profile)}
+        stats={
+          profile
+            ? [
+                { label: profile.followerCount === 1 ? "follower" : "followers", value: profile.followerCount },
+                { label: profile.productCount === 1 ? "product" : "products", value: profile.productCount },
+                { label: profile.postCount === 1 ? "post" : "posts", value: profile.postCount }
+              ]
+            : undefined
+        }
         actions={
           <>
-            {isOwnVendorProfile ? (
-              <>
-                <Link href="/vendor" className="app-press rounded-2xl bg-white px-5 py-3 text-center text-sm font-black text-[#18131f]">Dashboard</Link>
-                <Link href="/vendor/profile" className="app-press rounded-2xl border border-white/24 bg-white/10 px-5 py-3 text-center text-sm font-black text-white">Edit profile</Link>
-                <Link href="/vendor/posts" className="app-press rounded-2xl border border-white/24 bg-white/10 px-5 py-3 text-center text-sm font-black text-white">New post</Link>
-              </>
+            {liveStall ? <Link href={`/live/${liveStall.id}`} className={buttonStyles("primary")}>Watch live</Link> : null}
+            {isOwnProfile ? (
+              <Link href="/vendor/profile" className={buttonStyles("secondary")}>Edit profile</Link>
             ) : profile ? (
-              <button type="button" onClick={toggleFollow} className="app-press rounded-2xl bg-white px-5 py-3 text-sm font-black text-[#18131f]">{profile.followingByMe ? "Following" : "Follow"}</button>
+              <button type="button" onClick={toggleFollow} aria-pressed={profile.followingByMe} className={buttonStyles(liveStall || profile.followingByMe ? "secondary" : "primary")}>{profile.followingByMe ? "Following" : "Follow"}</button>
             ) : null}
-            {storeStall ? <Link href={`/stalls/${storeStall.id}/store`} className="app-press rounded-2xl border border-white/24 bg-white/10 px-5 py-3 text-center text-sm font-black text-white">Visit store</Link> : null}
-            {liveStall ? <Link href={`/live/${liveStall.id}`} className="app-press rounded-2xl border border-white/24 bg-white/10 px-5 py-3 text-center text-sm font-black text-white">Watch live</Link> : null}
+            {storeStall ? <Link href={`/stalls/${storeStall.id}/store`} className={buttonStyles("secondary")}>Visit stall</Link> : null}
           </>
         }
       />
-      {followMessage ? <p className="mt-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm font-semibold text-muted-foreground">{followMessage}</p> : null}
-
-      {products.length ? (
-        <ProductRail eyebrow="Boutique shelf" title="Shop this stall" className="mt-5">
-          {products.slice(0, 10).map((item) => (
-            <PremiumProductCard
-              key={item.id}
-              href={`/product/${item.id}`}
-              image={item.images[0] || "/products/product-placeholder.png"}
-              title={item.title}
-              price={item.price}
-              compareAtPrice={item.compareAtPrice > item.price ? item.compareAtPrice : undefined}
-              vendorName={vendorName}
-              stockLabel={item.stock > 0 ? `${item.stock} in stock` : "Out of stock"}
-              className="w-[168px] shrink-0 sm:w-[190px]"
-            />
-          ))}
-        </ProductRail>
-      ) : null}
-
-      <section className="mt-5">
-        {isLoading || fallback.isLoading ? <SocialEmptyState title="Loading vendor" description="Fetching this vendor profile from social marketplace data." /> : null}
-        {error && !visiblePosts.length ? <SocialEmptyState title="Vendor data unavailable" description={error} /> : null}
-        {!isLoading && !fallback.isLoading && !visiblePosts.length ? <SocialEmptyState title="No public posts yet" description="This vendor has no approved posts available." /> : <ExploreGrid posts={visiblePosts} />}
+      {followMessage ? <Notice tone="error" className="mt-3">{followMessage}</Notice> : null}
+      {products.length ? <ProductShelf title="Products" products={products} className="mt-8" /> : null}
+      <section className="mt-8">
+        <h2 className="mb-3 text-lg font-bold text-foreground sm:text-xl">{profile ? "Posts" : "Products"}</h2>
+        {visiblePosts.length ? <ExploreGrid posts={visiblePosts} /> : <AppEmptyState compact title="No posts yet" description={`${vendorName} hasn't posted anything yet.`} />}
       </section>
-    </SocialShell>
+    </ShopperShell>
   );
 }
 
-function ProfileMetric({ label, value, flat = false }: { label: string; value: string | number; flat?: boolean }) {
-  if (flat) {
-    return (
-      <div>
-        <p className="text-base font-black text-foreground sm:text-lg">{value}</p>
-        <p className="text-[11px] font-bold text-muted-foreground">{label}</p>
-      </div>
-    );
-  }
-  return (
-    <div className="rounded-2xl border border-border bg-background p-3">
-      <p className="text-lg font-black text-foreground">{value}</p>
-      <p className="text-[11px] font-bold text-muted-foreground">{label}</p>
-    </div>
-  );
-}
-
-export function CustomerProfileView({ settings = false }: { settings?: boolean }) {
+export function CustomerProfileView() {
   const currentUser = useExpoStore((state) => state.currentUser);
   const currentVendor = useExpoStore((state) => state.currentVendor);
   const logout = useExpoStore((state) => state.logout);
+  const [mounted, setMounted] = useState(false);
   const [social, setSocial] = useState<SocialProfile | null>(null);
   const [vendorProfile, setVendorProfile] = useState<VendorPublicProfile | null>(null);
   const [error, setError] = useState("");
+  const role = currentUser?.role;
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    if (!currentUser) return;
-    if (currentUser.role === "vendor") {
-      let active = true;
-      getVendorOwnProfile()
-        .then((response) => {
-          if (active) setVendorProfile(response);
-        })
-        .catch((errorValue) => {
-          if (active) setError(errorValue instanceof Error ? errorValue.message : "Could not load vendor profile.");
-        });
-      return () => {
-        active = false;
-      };
-    }
+    if (!role || role === "admin") return;
     let active = true;
-    getUserSocial()
-      .then((response) => {
-        if (active) setSocial(response);
-      })
-      .catch((errorValue) => {
-        if (active) setError(errorValue instanceof Error ? errorValue.message : "Could not load social profile.");
-      });
+    const load = role === "vendor" ? getVendorOwnProfile().then((response) => active && setVendorProfile(response)) : getUserSocial().then((response) => active && setSocial(response));
+    load.catch((errorValue) => active && setError(errorValue instanceof Error ? errorValue.message : "Could not load your profile."));
     return () => {
       active = false;
     };
-  }, [currentUser]);
+  }, [role]);
 
-  if (currentUser?.role === "vendor") {
-    const vendorName = vendorProfile?.displayName || currentVendor?.displayName || currentVendor?.businessName || currentUser.name;
-    const logoutVendor = () => {
-      logout();
-      window.location.href = "/";
-    };
+  if (!mounted) return <ShopperShell><h1 className="sr-only">Profile</h1><AppLoadingState /></ShopperShell>;
+
+  if (!currentUser) {
     return (
-      <SocialShell>
-        <section className="rounded-[32px] border border-border bg-card p-5 shadow-soft">
-          <div className="mb-4 flex justify-end">
-            <Link href="/profile/settings" className="rounded-full border border-border bg-background px-4 py-2 text-xs font-black text-foreground transition hover:border-primary hover:text-primary">
-              Settings
-            </Link>
-          </div>
-          <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-4">
-            <span className="grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-2xl font-black text-secondary-foreground">
-              {vendorProfile?.profileImageUrl ? <AppImage src={vendorProfile.profileImageUrl} alt={vendorName} className="h-full w-full object-cover" /> : vendorName.slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">{settings ? "Vendor settings" : "Vendor profile"}</p>
-              <h1 className="mt-1 truncate text-2xl font-black text-foreground">{vendorName}</h1>
-              <p className="truncate text-sm font-semibold text-muted-foreground">{currentVendor?.businessCategory || vendorProfile?.category || "Vendor account"}</p>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <ProfileMetric label="posts" value={vendorProfile?.postCount ?? 0} flat />
-                <ProfileMetric label="products" value={vendorProfile?.productCount ?? 0} flat />
-                <ProfileMetric label="followers" value={vendorProfile?.followerCount ?? 0} flat />
-              </div>
-            </div>
-          </div>
-          {vendorProfile?.bio || currentVendor?.businessDescription ? <p className="mt-4 text-sm font-semibold leading-6 text-foreground">{vendorProfile?.bio || currentVendor?.businessDescription}</p> : null}
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Link href="/vendor" className="rounded-2xl bg-primary p-4 text-center text-sm font-black text-primary-foreground">Dashboard</Link>
-            <Link href="/vendor/profile" className="rounded-2xl border border-border bg-background p-4 text-center text-sm font-black text-foreground transition hover:border-primary">Edit profile</Link>
-            <Link href="/vendor/posts" className="rounded-2xl border border-border bg-background p-4 text-center text-sm font-black text-foreground transition hover:border-primary">Posts</Link>
-            <Link href="/vendor/products" className="rounded-2xl border border-border bg-background p-4 text-center text-sm font-black text-foreground transition hover:border-primary">Products</Link>
-            <Link href="/vendor/live" className="rounded-2xl border border-border bg-background p-4 text-center text-sm font-black text-foreground transition hover:border-primary">Live console</Link>
-            {vendorProfile ? <Link href={`/v/${vendorProfile.slug}`} className="rounded-2xl border border-border bg-background p-4 text-center text-sm font-black text-foreground transition hover:border-primary">Public view</Link> : null}
-          </div>
-          {!settings ? (
-            <button type="button" onClick={logoutVendor} className="mt-4 w-full rounded-2xl border border-destructive bg-destructive px-5 py-3 text-sm font-black text-destructive-foreground">
-              Log out
-            </button>
-          ) : null}
-          {settings ? (
-            <div className="mt-5 rounded-2xl border border-border bg-background p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-black text-foreground">Appearance</p>
-                  <p className="text-sm font-semibold text-muted-foreground">Switch between light and dark mode.</p>
-                </div>
-                <ThemeToggle />
-              </div>
-              <button type="button" onClick={logout} className="mt-4 w-full rounded-2xl border border-destructive bg-destructive px-5 py-3 text-sm font-black text-destructive-foreground">
-                Log out
-              </button>
-            </div>
-          ) : null}
-          {error ? <p className="mt-4 rounded-2xl border border-destructive bg-destructive/10 px-4 py-3 text-sm font-bold text-destructive">{error}</p> : null}
-        </section>
-      </SocialShell>
+      <ShopperShell>
+        <PageHeading title="Profile" />
+        <AppEmptyState icon={UserRound} title="Log in to see your profile" description="Your orders, saved products and the vendors you follow are kept here." actionHref="/login?next=/profile" actionLabel="Log in" />
+        <Link href="/settings" className={buttonStyles("ghost", "mx-auto mt-4 flex w-fit gap-2")}><Settings className="h-4 w-4" aria-hidden />Appearance settings</Link>
+      </ShopperShell>
     );
   }
 
-  return (
-    <SocialShell>
-      <section className="rounded-[32px] border border-border bg-card p-5 shadow-soft">
-        <div className="flex items-center gap-4">
-          <span className="grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-2xl font-black text-secondary-foreground">
-            {currentUser?.avatar ? <AppImage src={currentUser.avatar} alt={currentUser.name} className="h-full w-full object-cover" /> : (currentUser?.name || "G").slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">{settings ? "Settings" : "Profile"}</p>
-            <h1 className="mt-1 text-2xl font-black text-foreground">{currentUser?.name || "Guest customer"}</h1>
-            <p className="text-sm font-semibold text-muted-foreground">{currentUser?.email || "Login to manage orders, profile, and saved vendors."}</p>
-          </div>
-        </div>
-        {!currentUser ? (
-          <Link href="/login" className="mt-5 inline-flex rounded-2xl bg-primary px-5 py-3 text-sm font-black text-primary-foreground">Login to view profile</Link>
-        ) : (
-          <>
-            <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-              <ProfileMetric label="Following" value={social?.counts.followedVendors ?? 0} />
-              <ProfileMetric label="Saved posts" value={social?.counts.savedPosts ?? 0} />
-              <ProfileMetric label="Saved products" value={social?.counts.savedProducts ?? 0} />
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <Link href="/orders" className="rounded-2xl border border-border bg-background p-4 font-black text-foreground transition hover:border-primary">Orders</Link>
-              <Link href="/settings" className="rounded-2xl border border-border bg-background p-4 font-black text-foreground transition hover:border-primary">Account settings</Link>
-              <Link href="/explore" className="rounded-2xl border border-border bg-background p-4 font-black text-foreground transition hover:border-primary">Explore products</Link>
-              <Link href="/exhibitions" className="rounded-2xl border border-border bg-background p-4 font-black text-foreground transition hover:border-primary">Shopping events</Link>
-            </div>
-          </>
-        )}
-        {settings ? (
-          <div className="mt-5 rounded-2xl border border-border bg-background p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="font-black text-foreground">Appearance</p>
-                <p className="text-sm font-semibold text-muted-foreground">Switch between light and dark mode.</p>
-              </div>
-              <ThemeToggle />
-            </div>
-            {currentUser ? (
-              <button type="button" onClick={logout} className="mt-4 w-full rounded-2xl border border-destructive bg-destructive px-5 py-3 text-sm font-black text-destructive-foreground">
-                Log out
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {error ? <p className="mt-4 rounded-2xl border border-destructive bg-destructive/10 px-4 py-3 text-sm font-bold text-destructive">{error}</p> : null}
-      </section>
+  const isVendor = role === "vendor";
+  const name = isVendor ? vendorProfile?.displayName || currentVendor?.displayName || currentVendor?.businessName || currentUser.name : currentUser.name;
+  const links = isVendor
+    ? [
+        { href: "/vendor", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/vendor/profile", label: "Edit profile", icon: UserRound },
+        ...(vendorProfile ? [{ href: `/v/${vendorProfile.slug}`, label: "View public profile", icon: Store }] : []),
+        { href: "/settings", label: "Settings", icon: Settings }
+      ]
+    : [
+        ...(role === "admin" ? [{ href: "/admin", label: "Admin dashboard", icon: LayoutDashboard }] : [{ href: "/orders", label: "Your orders", icon: ReceiptText }]),
+        { href: "/settings", label: "Settings", icon: Settings }
+      ];
+  const stats = vendorProfile
+    ? [["Followers", vendorProfile.followerCount], ["Products", vendorProfile.productCount], ["Posts", vendorProfile.postCount]]
+    : social
+      ? [["Following", social.counts.followedVendors], ["Saved products", social.counts.savedProducts], ["Saved posts", social.counts.savedPosts]]
+      : [];
 
-      {social && !settings ? (
-        <section className="mt-5 grid gap-5">
-          <ProfileList title="Followed vendors" empty="No followed vendors yet.">
-            {social.followedVendors.map((vendor) => (
-              <Link key={vendor.id} href={`/v/${vendor.slug}`} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3">
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-black text-foreground">{vendor.displayName}</span>
-                  <span className="block truncate text-xs font-semibold text-muted-foreground">{vendor.category || "Vendor"}</span>
-                </span>
-                <span className="text-xs font-black text-primary">Open</span>
+  return (
+    <ShopperShell>
+      <div className="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <section className="app-card p-5">
+          <div className="flex items-center gap-4">
+            <VendorAvatar name={name} image={isVendor ? vendorProfile?.profileImageUrl : currentUser.avatar} className="h-16 w-16 text-xl" />
+            <div className="min-w-0">
+              <h1 className="break-words text-xl font-bold leading-tight text-foreground">{name}</h1>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{currentUser.email}</p>
+            </div>
+          </div>
+          {stats.length ? (
+            <dl className="mt-5 grid grid-cols-3 gap-2 border-y border-border py-4 text-center">
+              {stats.map(([label, value]) => (
+                <div key={label} className="flex flex-col-reverse">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-lg font-bold text-foreground">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          <nav className="mt-3 grid" aria-label="Your account">
+            {links.map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} className="flex min-h-12 items-center gap-3 rounded-control px-2 text-sm font-semibold text-foreground hover:bg-muted">
+                <Icon className="h-5 w-5 text-muted-foreground" aria-hidden />
+                <span className="flex-1">{label}</span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
               </Link>
             ))}
-          </ProfileList>
-          <ProfileList title="Saved products" empty="No saved products yet.">
-            {social.savedProducts.map((product) => (
-              <Link key={product.id} href={`/product/${product.id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                <span className="relative h-14 w-14 overflow-hidden rounded-xl bg-muted">
-                  <AppImage src={product.images[0] || "/products/product-placeholder.png"} alt={product.title} className="absolute inset-0 h-full w-full rounded-none object-cover" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-black text-foreground">{product.title}</span>
-                  <span className="block text-xs font-black text-primary">{formatPrice(product.price)}</span>
-                </span>
-              </Link>
-            ))}
-          </ProfileList>
-          <ProfileList title="Saved posts" empty="No saved posts yet.">
-            {social.savedPosts.map((post) => (
-              <Link key={post.id} href={`/p/${post.id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                <span className="relative h-14 w-14 overflow-hidden rounded-xl bg-muted">
-                  <AppImage
-                    src={post.thumbnailUrl || post.mediaUrls[0] || post.product?.images?.[0] || "/products/product-placeholder.png"}
-                    alt={post.product?.title || post.caption}
-                    className="absolute inset-0 h-full w-full rounded-none object-cover"
-                  />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-black text-foreground">{post.vendor?.displayName || "Vendor post"}</span>
-                  <span className="block truncate text-xs font-semibold text-muted-foreground">{post.caption}</span>
-                </span>
-              </Link>
-            ))}
-          </ProfileList>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                window.location.href = "/";
+              }}
+              className="flex min-h-12 items-center gap-3 rounded-control px-2 text-sm font-semibold text-destructive hover:bg-destructive/10"
+            >
+              <LogOut className="h-5 w-5" aria-hidden />
+              Log out
+            </button>
+          </nav>
         </section>
-      ) : null}
-    </SocialShell>
+
+        <div className="grid min-w-0 gap-8">
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {isVendor && (vendorProfile?.bio || currentVendor?.businessDescription) ? (
+            <section className="app-card p-5">
+              <h2 className="text-lg font-bold">About</h2>
+              <p className="mt-2 text-sm leading-6 text-foreground">{vendorProfile?.bio || currentVendor?.businessDescription}</p>
+            </section>
+          ) : null}
+          {role === "user" && !social && !error ? <AppLoadingState /> : null}
+          {social ? (
+            <>
+              <ProfileList title="Vendors you follow" empty="Follow a vendor and they will show up here." count={social.followedVendors.length}>
+                {social.followedVendors.map((vendor) => (
+                  <ProfileRow key={vendor.id} href={`/v/${vendor.slug}`} title={vendor.displayName} detail={vendor.category || "Vendor"} media={<VendorAvatar name={vendor.displayName} className="h-12 w-12" />} />
+                ))}
+              </ProfileList>
+              <ProfileList title="Saved products" empty="Tap Save on a product to keep it here." count={social.savedProducts.length}>
+                {social.savedProducts.map((product) => (
+                  <ProfileRow key={product.id} href={`/product/${product.id}`} title={product.title} detail={formatPrice(product.price)} media={<AppImage src={product.images[0]} alt="" className="h-12 w-12 !rounded-control" />} />
+                ))}
+              </ProfileList>
+              <ProfileList title="Saved posts" empty="Tap Save on a post to keep it here." count={social.savedPosts.length}>
+                {social.savedPosts.map((post) => (
+                  <ProfileRow key={post.id} href={`/p/${post.id}`} title={post.vendor?.displayName || "Vendor post"} detail={post.caption} media={<AppImage src={post.thumbnailUrl || post.mediaUrls[0] || post.product?.images?.[0] || "/products/product-placeholder.png"} alt="" className="h-12 w-12 !rounded-control" />} />
+                ))}
+              </ProfileList>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </ShopperShell>
   );
 }
 
-function ProfileList({ title, empty, children }: { title: string; empty: string; children: React.ReactNode }) {
-  const hasChildren = Array.isArray(children) ? children.length > 0 : Boolean(children);
+function ProfileList({ title, empty, count, children }: { title: string; empty: string; count: number; children: React.ReactNode }) {
   return (
-    <section className="rounded-[28px] border border-border bg-card p-4 shadow-soft">
-      <h2 className="text-lg font-black text-foreground">{title}</h2>
-      <div className="mt-3 grid gap-2">{hasChildren ? children : <p className="text-sm font-semibold text-muted-foreground">{empty}</p>}</div>
+    <section>
+      <h2 className="text-lg font-bold text-foreground">{title}</h2>
+      {count ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{children}</ul> : <p className="mt-2 rounded-control border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">{empty}</p>}
     </section>
+  );
+}
+
+function ProfileRow({ href, title, detail, media }: { href: string; title: string; detail: string; media: React.ReactNode }) {
+  return (
+    <li>
+      <Link href={href} className="app-card app-hover-lift flex items-center gap-3 p-3">
+        <span className="shrink-0">{media}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-foreground">{title}</span>
+          <span className="block truncate text-sm text-muted-foreground">{detail}</span>
+        </span>
+      </Link>
+    </li>
   );
 }

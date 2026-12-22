@@ -3,277 +3,210 @@
 import Link from "next/link";
 import {
   BarChart3,
-  Bell,
   Boxes,
   CalendarClock,
-  Compass,
+  CalendarDays,
   CreditCard,
   ExternalLink,
   FileText,
   GalleryHorizontal,
-  Home,
   LayoutDashboard,
   LogOut,
   Menu,
+  Newspaper,
+  Radio,
   ReceiptText,
-  Search,
-  ShoppingBag,
   Store,
   UserRound,
-  Users
+  Users,
+  X
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { useExpoStore } from "@/lib/cart-store";
-import { UserRole } from "@/lib/types";
-import { buttonStyles } from "@/components/ui/button";
-import { AppBrand } from "@/components/ui/app-primitives";
+import { useEffect, useRef, useState } from "react";
 import { ProtectedRoute } from "@/components/auth/protected-route";
-import { MobileBottomNav } from "@/components/mobile/mobile-bottom-nav";
-import { TutorialAdminControls } from "@/components/tutorial/ReplayTutorialButton";
+import { VendorBottomNav } from "@/components/mobile/mobile-bottom-nav";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { AppBrand } from "@/components/ui/app-primitives";
+import { useExpoStore } from "@/lib/cart-store";
 import { cn } from "@/lib/utils";
 
-type RoleNavItem = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  tourId?: string;
-};
+type WorkspaceRole = "admin" | "vendor";
+type NavItem = { label: string; href: string; icon: LucideIcon; tourId?: string };
 
-const roleNavItems: Record<UserRole, RoleNavItem[]> = {
+const navGroups: Record<WorkspaceRole, Array<{ title?: string; items: NavItem[] }>> = {
   admin: [
-    { label: "Overview", href: "/admin", icon: LayoutDashboard },
-    { label: "Feed", href: "/admin/feed", icon: FileText },
-    { label: "Products", href: "/admin/products", icon: Boxes },
-    { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
-    { label: "Live Slots", href: "/admin/live-slots", icon: CalendarClock },
-    { label: "Exhibitions", href: "/admin/exhibitions", icon: Store },
-    { label: "Advertisements", href: "/admin/advertisements", icon: GalleryHorizontal },
-    { label: "Vendors", href: "/admin/vendors", icon: Users },
-    { label: "Stalls", href: "/admin/stalls", icon: Boxes },
-    { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
-    { label: "Analytics", href: "/admin/analytics", icon: BarChart3 }
+    { items: [{ label: "Overview", href: "/admin", icon: LayoutDashboard }] },
+    {
+      title: "Events",
+      items: [
+        { label: "Exhibitions", href: "/admin/exhibitions", icon: CalendarDays },
+        { label: "Stalls", href: "/admin/stalls", icon: Store },
+        { label: "Live slots", href: "/admin/live-slots", icon: CalendarClock }
+      ]
+    },
+    {
+      title: "Vendors",
+      items: [
+        { label: "Vendors", href: "/admin/vendors", icon: Users },
+        { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
+        { label: "Products", href: "/admin/products", icon: Boxes },
+        { label: "Posts", href: "/admin/feed", icon: Newspaper }
+      ]
+    },
+    {
+      title: "Business",
+      items: [
+        { label: "Orders", href: "/admin/orders", icon: ReceiptText, tourId: "admin-orders" },
+        { label: "Banners", href: "/admin/advertisements", icon: GalleryHorizontal },
+        { label: "Analytics", href: "/admin/analytics", icon: BarChart3, tourId: "admin-analytics" }
+      ]
+    }
   ],
   vendor: [
-    { label: "Overview", href: "/vendor", icon: LayoutDashboard },
-    { label: "Application", href: "/vendor/application", icon: FileText },
-    { label: "Profile", href: "/vendor/profile", icon: UserRound },
-    { label: "Posts", href: "/vendor/posts", icon: FileText },
-    { label: "Subscription", href: "/vendor/subscription", icon: CreditCard },
-    { label: "Live Slots", href: "/vendor/live-slots", icon: CalendarClock },
-    { label: "Exhibitions", href: "/vendor/exhibitions", icon: Store },
-    { label: "Stall", href: "/vendor/stall", icon: Boxes },
-    { label: "Products", href: "/vendor/products", icon: ShoppingBag },
-    { label: "Orders", href: "/vendor/orders", icon: ReceiptText }
-  ],
-  user: [
-    { label: "Home", href: "/", icon: Home },
-    { label: "Explore", href: "/explore", icon: Compass },
-    { label: "Events", href: "/exhibitions", icon: Store },
-    { label: "Cart", href: "/cart", icon: ShoppingBag },
-    { label: "Orders", href: "/orders", icon: ReceiptText }
+    { items: [{ label: "Overview", href: "/vendor", icon: LayoutDashboard }] },
+    {
+      title: "Sell",
+      items: [
+        { label: "Go live", href: "/vendor/live", icon: Radio },
+        { label: "Products", href: "/vendor/products", icon: Boxes },
+        { label: "Orders", href: "/vendor/orders", icon: ReceiptText },
+        { label: "Posts", href: "/vendor/posts", icon: Newspaper }
+      ]
+    },
+    {
+      title: "Events",
+      items: [
+        { label: "Exhibitions", href: "/vendor/exhibitions", icon: CalendarDays },
+        { label: "Stall", href: "/vendor/stall", icon: Store },
+        { label: "Live slots", href: "/vendor/live-slots", icon: CalendarClock }
+      ]
+    },
+    {
+      title: "Account",
+      items: [
+        { label: "Public profile", href: "/vendor/profile", icon: UserRound },
+        { label: "Application", href: "/vendor/application", icon: FileText },
+        { label: "Subscription", href: "/vendor/subscription", icon: CreditCard }
+      ]
+    }
   ]
 };
 
-const roleLabel: Record<UserRole, string> = {
-  admin: "Admin Panel",
-  vendor: "Vendor Workspace",
-  user: "Social Shopping"
-};
+const roleLabel: Record<WorkspaceRole, string> = { admin: "Admin", vendor: "Vendor dashboard" };
 
-function isActivePath(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  if (href === "/admin" || href === "/vendor") return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-export function RoleShell({
-  role,
-  title,
-  children
-}: {
-  role: UserRole;
-  title: string;
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-  const pathname = usePathname();
+/** The one layout for every vendor and admin page. Each page supplies its own h1. */
+export function RoleShell({ role, children }: { role: WorkspaceRole; children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const currentUser = useExpoStore((state) => state.currentUser);
-  const logout = useExpoStore((state) => state.logout);
+  const menuRef = useRef<HTMLButtonElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
 
-  const doLogout = () => {
-    logout();
-    router.push("/login");
-  };
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const menuButton = menuRef.current;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      menuButton?.focus();
+    };
+  }, [drawerOpen]);
 
   return (
     <ProtectedRoute role={role}>
-      <main className="theme-transition app-page lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
-        <RoleSidebar
-          role={role}
-          pathname={pathname}
-          currentUserName={currentUser?.name ?? roleLabel[role]}
-          onLogout={doLogout}
-          className="hidden lg:flex"
-        />
+      <div className="app-page lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+        <WorkspaceSidebar role={role} className="sticky top-0 hidden h-screen lg:flex" />
+
+        <div className="min-w-0">
+          <header className="app-topbar sticky top-0 z-40 flex h-16 items-center gap-1 border-b px-2 sm:px-4 lg:hidden">
+            <button ref={menuRef} type="button" onClick={() => setDrawerOpen(true)} className="app-icon-button" aria-label="Open menu" aria-expanded={drawerOpen}>
+              <Menu className="h-5 w-5" aria-hidden />
+            </button>
+            <AppBrand compact context={roleLabel[role]} href={`/${role}`} className="flex-1" />
+            <ThemeToggle />
+          </header>
+          <main className={cn(role === "vendor" ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10" : "pb-10")}>{children}</main>
+        </div>
 
         {drawerOpen ? (
-          <div className="fixed inset-0 z-[90] lg:hidden" role="dialog" aria-modal="true" aria-label={`${roleLabel[role]} navigation`}>
-            <button type="button" aria-label="Close navigation menu" onClick={() => setDrawerOpen(false)} className="absolute inset-0 bg-black/55" />
-            <RoleSidebar
-              role={role}
-              pathname={pathname}
-              currentUserName={currentUser?.name ?? roleLabel[role]}
-              onLogout={doLogout}
-              onNavigate={() => setDrawerOpen(false)}
-              className="relative z-10 flex h-full w-[min(88vw,320px)]"
-            />
+          <div className="fixed inset-0 z-[90] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+            <div className="absolute inset-0 bg-black/55" onClick={() => setDrawerOpen(false)} aria-hidden />
+            <WorkspaceSidebar role={role} onNavigate={() => setDrawerOpen(false)} className="relative flex h-full w-[min(86vw,300px)]" />
+            <button ref={closeRef} type="button" onClick={() => setDrawerOpen(false)} className="app-icon-button absolute left-[min(86vw,300px)] top-2 ml-1.5 !bg-card" aria-label="Close menu">
+              <X className="h-5 w-5" aria-hidden />
+            </button>
           </div>
         ) : null}
 
-        <section className="relative z-10 min-w-0">
-          <RoleTopBar
-            role={role}
-            title={title}
-            userName={currentUser?.name ?? "Guest"}
-            onOpenMenu={() => setDrawerOpen(true)}
-            onLogout={doLogout}
-          />
-          {children}
-        </section>
-
-        {role === "admin" || pathname === "/vendor/live" ? null : <MobileBottomNav role={role as Extract<UserRole, "user" | "vendor">} />}
-      </main>
+        {role === "vendor" ? <VendorBottomNav /> : null}
+      </div>
     </ProtectedRoute>
   );
 }
 
-function RoleTopBar({
-  role,
-  title,
-  userName,
-  onOpenMenu,
-  onLogout
-}: {
-  role: UserRole;
-  title: string;
-  userName: string;
-  onOpenMenu: () => void;
-  onLogout: () => void;
-}) {
-  const searchPlaceholder =
-    role === "admin"
-      ? "Search exhibitions, vendors, stalls..."
-      : role === "vendor"
-        ? "Search products, posts, orders..."
-        : "Search orders and shopping...";
+function WorkspaceSidebar({ role, onNavigate, className }: { role: WorkspaceRole; onNavigate?: () => void; className?: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const currentUser = useExpoStore((state) => state.currentUser);
+  const logout = useExpoStore((state) => state.logout);
+  const linkClass = "flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-colors lg:min-h-10";
 
   return (
-    <header className="app-topbar sticky top-0 z-40 border-b">
-      <div className="flex min-h-[72px] items-center gap-3 px-3 sm:px-5 xl:px-8">
-        <button type="button" onClick={onOpenMenu} className="app-icon-button h-11 w-11 lg:hidden" aria-label="Open navigation menu">
-          <Menu className="h-5 w-5" />
-        </button>
-
-        <AppBrand context={roleLabel[role]} href={role === "admin" ? "/admin" : role === "vendor" ? "/vendor" : "/"} compact className="min-w-[150px] lg:hidden" />
-
-        <div className="hidden min-w-0 lg:block">
-          <p className="app-section-eyebrow">{roleLabel[role]}</p>
-          <h1 className="truncate text-xl font-black text-foreground">{title}</h1>
-        </div>
-
-        <label className="relative ml-auto hidden min-w-[220px] max-w-xl flex-1 md:block">
-          <span className="sr-only">{searchPlaceholder}</span>
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--gold)]" />
-          <input placeholder={searchPlaceholder} className="app-input h-12 w-full px-11 text-sm font-semibold" />
-        </label>
-
-        <div className="ml-auto flex items-center gap-2 sm:gap-3 md:ml-0">
-          <ThemeToggle className="h-11 w-11" />
-          <button type="button" className="app-icon-button relative h-11 w-11" aria-label="Notifications">
-            <Bell className="h-5 w-5" />
-            <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-[var(--coral)]" />
-          </button>
-          <Link href="/" className={buttonStyles("secondary", "hidden min-h-11 px-4 py-2.5 sm:inline-flex")}>
-            Visit Site
-            <ExternalLink className="ml-2 h-4 w-4" />
-          </Link>
-          {role === "admin" ? <TutorialAdminControls /> : null}
-          <div className="hidden items-center gap-3 rounded-[var(--radius-control)] border border-[color:var(--border)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow-card)] xl:flex">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[color:var(--gold)]/12 text-xs font-black text-[var(--gold)]">AD</span>
-            <span className="min-w-0">
-              <span className="block max-w-[150px] truncate text-sm font-black text-foreground">{userName}</span>
-              <span className="block text-xs font-semibold text-muted-foreground">{roleLabel[role]}</span>
-            </span>
+    <aside className={cn("flex-col border-r border-border bg-card", className)}>
+      <div className="px-3 pt-3"><AppBrand compact context={roleLabel[role]} href={`/${role}`} className="px-2" /></div>
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4" aria-label={roleLabel[role]}>
+        {navGroups[role].map((group, index) => (
+          <div key={group.title ?? index} className={cn("grid gap-0.5", index > 0 && "mt-4")}>
+            {group.title ? <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.title}</p> : null}
+            {group.items.map(({ href, label, icon: Icon, tourId }) => {
+              const active = href === `/${role}` ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link key={href} href={href} data-tour-id={tourId} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(linkClass, active ? "bg-secondary text-secondary-foreground" : "text-foreground hover:bg-muted")}>
+                  <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "" : "text-muted-foreground")} aria-hidden />
+                  {label}
+                </Link>
+              );
+            })}
           </div>
-          <button type="button" onClick={onLogout} className={buttonStyles("ghost", "hidden min-h-11 px-3 py-2 sm:inline-flex")} aria-label="Logout">
-            <LogOut className="h-4 w-4 sm:mr-2" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function RoleSidebar({
-  role,
-  pathname,
-  currentUserName,
-  onLogout,
-  onNavigate,
-  className
-}: {
-  role: UserRole;
-  pathname: string;
-  currentUserName: string;
-  onLogout: () => void;
-  onNavigate?: () => void;
-  className?: string;
-}) {
-  return (
-    <aside className={cn("app-sidebar min-h-screen flex-col border-r p-4", className)}>
-      <AppBrand context={roleLabel[role]} href={role === "admin" ? "/admin" : role === "vendor" ? "/vendor" : "/"} className="px-1 py-2" />
-
-      <nav className="mt-7 grid gap-1.5" aria-label={`${roleLabel[role]} navigation`}>
-        {roleNavItems[role].map((item) => {
-          const active = isActivePath(pathname, item.href);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={`${item.href}-${item.label}`}
-              href={item.href}
-              data-tour-id={item.tourId}
-              onClick={onNavigate}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-black transition",
-                active ? "bg-primary text-primary-foreground shadow-[var(--shadow-hover)]" : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </Link>
-          );
-        })}
+        ))}
       </nav>
-
-      <div className="app-card-flat mt-auto p-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[color:var(--gold)]/12 text-sm font-black text-[var(--gold)]">AD</span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-black text-foreground">{currentUserName}</span>
-            <span className="block text-xs font-semibold text-muted-foreground">{roleLabel[role]}</span>
-          </span>
+      <div className="border-t border-border p-3">
+        <div className="flex items-center gap-1">
+          <p className="min-w-0 flex-1 truncate px-3 text-sm font-semibold text-foreground">{currentUser?.name}</p>
+          <ThemeToggle />
         </div>
-        <button type="button" onClick={onLogout} className={buttonStyles("secondary", "mt-4 min-h-11 w-full justify-center px-4 py-3 text-sm")}>
-          <LogOut className="mr-2 h-4 w-4" />
-          Logout
+        <Link href="/" className={cn(linkClass, "text-foreground hover:bg-muted")}><ExternalLink className="h-[18px] w-[18px] text-muted-foreground" aria-hidden />View shop</Link>
+        <button
+          type="button"
+          onClick={() => {
+            logout();
+            router.push("/login");
+          }}
+          className={cn(linkClass, "w-full text-foreground hover:bg-muted")}
+        >
+          <LogOut className="h-[18px] w-[18px] text-muted-foreground" aria-hidden />
+          Log out
         </button>
       </div>
     </aside>
+  );
+}
+
+/** Heading and spacing shared by vendor and admin pages. */
+export function WorkspacePage({ title, description, action, children }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{title}</h1>
+          {description ? <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p> : null}
+        </div>
+        {action ? <div className="flex flex-wrap gap-2 max-sm:w-full">{action}</div> : null}
+      </div>
+      {children}
+    </div>
   );
 }

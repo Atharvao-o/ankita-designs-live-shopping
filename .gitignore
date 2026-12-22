@@ -13,3 +13,6 @@ node_modules/
 *.pyc
 __pycache__/
 *.tsbuildinfo
+
+# Large; re-create with docs/ui-review/shoot.mjs
+docs/ui-review/screenshots/

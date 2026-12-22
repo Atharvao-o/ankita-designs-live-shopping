@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminExhibitionsPageContent } from "@/components/dashboard/role-pages";
+import { AdminExhibitionsPageContent } from "@/components/dashboard/admin-pages";
 
 export default function AdminExhibitionsPage() {
   return <AdminExhibitionsPageContent />;

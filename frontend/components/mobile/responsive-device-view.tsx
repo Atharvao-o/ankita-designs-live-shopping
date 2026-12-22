@@ -1,7 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
 
 type DeviceExperience = "mobile" | "desktop";
 
@@ -46,52 +45,4 @@ export function useDeviceExperience() {
   }, []);
 
   return experience;
-}
-
-export function ResponsiveDeviceView({
-  mobile,
-  desktop,
-  className,
-  mobileClassName,
-  desktopClassName
-}: {
-  mobile?: ReactNode;
-  desktop?: ReactNode;
-  className?: string;
-  mobileClassName?: string;
-  desktopClassName?: string;
-}) {
-  const experience = useDeviceExperience();
-
-  if (experience === "mobile") {
-    return mobile ? (
-      <div className={cn(className, mobileClassName)} data-device-view="mobile">
-        {mobile}
-      </div>
-    ) : null;
-  }
-
-  if (experience === "desktop") {
-    return desktop ? (
-      <div className={cn(className, desktopClassName)} data-device-view="desktop">
-        {desktop}
-      </div>
-    ) : null;
-  }
-
-  // First paint fallback avoids hydration mismatch and still works in browser devtools.
-  return (
-    <>
-      {mobile ? (
-        <div className={cn("block md:hidden", className, mobileClassName)} data-device-view="mobile">
-          {mobile}
-        </div>
-      ) : null}
-      {desktop ? (
-        <div className={cn("hidden md:block", className, desktopClassName)} data-device-view="desktop">
-          {desktop}
-        </div>
-      ) : null}
-    </>
-  );
 }

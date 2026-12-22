@@ -1,13 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  FeedCard,
-  SocialEmptyState,
-  SocialShell,
-  StoriesRow,
-  useSocialShoppingData
-} from "@/components/social/social-shopping";
+import { ShopperShell } from "@/components/layout/shopper-shell";
+import { HomepageAdvertisementCarousel } from "@/components/marketplace/homepage-advertisement-carousel";
+import { FeedCard, FeedSidebar, StoriesRow, useSocialShoppingData } from "@/components/social/social-shopping";
+import { AppEmptyState } from "@/components/ui/app-primitives";
 
 export default function Home() {
   const { posts, stalls, exhibitions, isLoading, isLoadingMore, hasMore, loadMore, error } = useSocialShoppingData(8);
@@ -40,38 +37,31 @@ export default function Home() {
   }, [canLoadMore, loadNextBatch, posts.length, visibleCount]);
 
   return (
-    <SocialShell>
-      <div className="grid gap-0 sm:gap-4">
-        <StoriesRow stalls={stalls} exhibitions={exhibitions} />
-        {error ? (
-          <div className="border-b border-amber-300 bg-amber-100 px-4 py-3 text-sm font-black text-amber-950 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-100 sm:rounded-[24px] sm:border">
-            {error}
-          </div>
-        ) : null}
-        {isLoading ? (
-          <div className="grid gap-0 sm:gap-4">
-            {Array.from({ length: 3 }).map((_, index) => <div key={index} className="app-skeleton h-[620px] border-b border-border sm:h-[520px] sm:rounded-[30px] sm:border" />)}
-          </div>
-        ) : posts.length ? (
-          <div className="grid gap-0 sm:gap-5">
-            {visiblePosts.map((post) => <FeedCard key={`${post.isRealPost ? "post" : "product"}-${post.id}`} post={post} />)}
-            <div ref={loadTriggerRef} className="min-h-8" aria-hidden="true">
-              {canLoadMore ? (
-                <div className="grid gap-3 py-2">
-                  <div className="mx-auto h-1.5 w-16 overflow-hidden rounded-full bg-muted">
-                    <span className="block h-full w-1/2 animate-pulse rounded-full bg-primary" />
-                  </div>
-                  {isLoadingMore ? <div className="app-skeleton h-[560px] border-y border-border sm:h-[420px] sm:rounded-[30px] sm:border" /> : null}
-                </div>
-              ) : (
-                <p className="py-4 text-center text-xs font-bold text-muted-foreground">You are all caught up.</p>
-              )}
+    <ShopperShell>
+      <h1 className="sr-only">Ankita Designs live shopping</h1>
+      <div className="mx-auto grid max-w-[640px] justify-center gap-8 lg:max-w-none lg:grid-cols-[minmax(0,640px)_340px]">
+        <div className="grid min-w-0 content-start gap-5">
+          <HomepageAdvertisementCarousel />
+          <StoriesRow stalls={stalls} exhibitions={exhibitions} />
+          {isLoading ? (
+            <div className="grid gap-5" role="status" aria-label="Loading feed">
+              {Array.from({ length: 2 }).map((_, index) => <div key={index} className="app-skeleton h-[560px] rounded-card" />)}
             </div>
-          </div>
-        ) : (
-          <SocialEmptyState title="No feed posts yet" description="Active vendor products will become social shopping posts when vendors publish catalogue items." />
-        )}
+          ) : error ? (
+            <AppEmptyState title="We couldn't load the feed" description={error} actionLabel="Try again" onAction={() => window.location.reload()} />
+          ) : posts.length ? (
+            <>
+              {visiblePosts.map((post) => <FeedCard key={`${post.isRealPost ? "post" : "product"}-${post.id}`} post={post} />)}
+              <div ref={loadTriggerRef} className="min-h-8">
+                {canLoadMore ? <div className="app-skeleton h-64 rounded-card" role="status" aria-label="Loading more" /> : <p className="py-4 text-center text-sm text-muted-foreground">You&apos;re all caught up.</p>}
+              </div>
+            </>
+          ) : (
+            <AppEmptyState title="No products yet" description="Vendors are getting their stalls ready. Have a look at upcoming events in the meantime." actionHref="/exhibitions" actionLabel="See events" />
+          )}
+        </div>
+        <FeedSidebar stalls={stalls} exhibitions={exhibitions} />
       </div>
-    </SocialShell>
+    </ShopperShell>
   );
 }

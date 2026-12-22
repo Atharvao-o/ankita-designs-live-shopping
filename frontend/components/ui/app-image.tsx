@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export function AppImage({
@@ -18,8 +18,10 @@ export function AppImage({
 }) {
   const [currentSrc, setCurrentSrc] = useState(src || fallbackSrc);
 
+  useEffect(() => setCurrentSrc(src || fallbackSrc), [src, fallbackSrc]);
+
   return (
-    <div className={cn("relative overflow-hidden rounded-[24px]", className)}>
+    <div className={cn("relative overflow-hidden rounded-card", className)}>
       <img
         src={currentSrc || fallbackSrc}
         alt={alt}

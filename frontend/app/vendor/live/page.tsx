@@ -1,6 +1,6 @@
 "use client";
 
-import { VendorLivePageContent } from "@/components/dashboard/role-pages";
+import { VendorLivePageContent } from "@/components/dashboard/vendor-pages";
 
 export default function VendorLivePage() {
   return <VendorLivePageContent />;

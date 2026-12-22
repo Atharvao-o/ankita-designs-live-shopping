@@ -2,63 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, Home, LayoutDashboard, ReceiptText, Settings, ShoppingBag, Store } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Boxes, LayoutDashboard, Radio, ReceiptText, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { UserRole } from "@/lib/types";
 
-type NavItem = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  highlight?: boolean;
-};
-
-const visitorItems: NavItem[] = [
-  { label: "Home", href: "/", icon: Home },
-  { label: "Exhibitions", href: "/exhibitions", icon: Store },
-  { label: "Orders", href: "/orders", icon: ReceiptText },
-  { label: "Cart", href: "/cart", icon: ShoppingBag },
-  { label: "Settings", href: "/settings", icon: Settings }
-];
-
-const vendorItems: NavItem[] = [
-  { label: "Dashboard", href: "/vendor", icon: LayoutDashboard },
-  { label: "Exhibitions", href: "/vendor/exhibitions", icon: Store },
-  { label: "Stall", href: "/vendor/stall", icon: Store },
+const vendorItems = [
+  { label: "Overview", href: "/vendor", icon: LayoutDashboard },
+  { label: "Go live", href: "/vendor/live", icon: Radio },
   { label: "Products", href: "/vendor/products", icon: Boxes },
-  { label: "Orders", href: "/vendor/orders", icon: ReceiptText }
+  { label: "Orders", href: "/vendor/orders", icon: ReceiptText },
+  { label: "Stall", href: "/vendor/stall", icon: Store }
 ];
 
-export function MobileBottomNav({ role }: { role: Extract<UserRole, "user" | "vendor"> }) {
+export function VendorBottomNav() {
   const pathname = usePathname();
-  const items = role === "vendor" ? vendorItems : visitorItems;
-
   return (
-    <nav
-      aria-label={`${role} mobile navigation`}
-      className="mobile-bottom-nav"
-    >
-      <div className="grid grid-cols-5 items-end gap-1">
-        {items.map((item) => {
-          const itemPath = item.href.split("?")[0];
-          const isRootItem = itemPath === "/vendor" || itemPath === "/exhibitions";
-          const active = pathname === itemPath || (!isRootItem && pathname.startsWith(`${itemPath}/`));
-          const Icon = item.icon;
-
+    <nav aria-label="Vendor shortcuts" className="mobile-bottom-nav lg:hidden">
+      <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
+        {vendorItems.map(({ label, href, icon: Icon }) => {
+          const active = pathname === href;
           return (
-            <Link
-              key={`${item.href}-${item.label}`}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "mobile-bottom-nav__item",
-                active && "mobile-bottom-nav__item--active",
-                item.highlight && "mobile-bottom-nav__item--featured"
-              )}
-            >
-              <Icon className={cn("h-5 w-5", item.highlight ? "h-6 w-6" : "")} />
-              <span>{item.label}</span>
+            <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn("mobile-bottom-nav__item", active && "mobile-bottom-nav__item--active")}>
+              <Icon className="h-5 w-5" aria-hidden />
+              {label}
             </Link>
           );
         })}

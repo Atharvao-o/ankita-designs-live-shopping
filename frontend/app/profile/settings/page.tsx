@@ -1,5 +1,5 @@
-import { CustomerProfileView } from "@/components/social/social-shopping";
+import { redirect } from "next/navigation";
 
 export default function ProfileSettingsPage() {
-  return <CustomerProfileView settings />;
+  redirect("/settings");
 }

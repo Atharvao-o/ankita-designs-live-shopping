@@ -1,5 +1,5 @@
-import { MobileRegisterScreen } from "@/components/auth/mobile-register-screen";
+import { OtpScreen } from "@/components/auth/otp-screen";
 
 export default function MobileRegisterPage() {
-  return <MobileRegisterScreen />;
+  return <OtpScreen mode="register" />;
 }

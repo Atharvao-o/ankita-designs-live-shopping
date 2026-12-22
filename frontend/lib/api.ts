@@ -1,4 +1,4 @@
-﻿import {
+import {
   AdminAnalytics,
   AdminDashboardResponse,
   AdminProductModerationItem,
@@ -54,11 +54,18 @@ export function isApiNotFoundError(error: unknown): error is ApiRequestError {
   return error instanceof ApiRequestError && error.status === 404;
 }
 
+/** Server faults carry setup details meant for developers, so shoppers get plain words instead. */
+function userMessage(message: string, status: number): string {
+  return status >= 500 ? "Our server isn't responding properly. Please try again in a minute." : message;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = readAuthToken();
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
+      // Reads give up after 30s so a page can offer "Try again" instead of loading forever.
+      signal: init?.method && init.method !== "GET" ? undefined : AbortSignal.timeout(30_000),
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -67,16 +74,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
       cache: "no-store"
     });
-  } catch (error) {
+  } catch {
     throw new Error(
-      `Could not reach API server for ${path}. Check NEXT_PUBLIC_API_URL or BACKEND_API_URL. ${
-        error instanceof Error ? error.message : "Unknown network error."
-      }`
+      "Could not connect. Check your internet connection and try again."
     );
   }
 
   if (!response.ok) {
-    let message = `API request failed for ${path} (${response.status} ${response.statusText || "HTTP error"})`;
+    let message = `Something went wrong (error ${response.status}). Please try again.`;
     let code: string | undefined;
     try {
       const responseText = await response.text();
@@ -96,7 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the default message if the backend did not return JSON.
     }
-    throw new ApiRequestError(message, { status: response.status, path, code });
+    throw new ApiRequestError(userMessage(message, response.status), { status: response.status, path, code });
   }
 
   return response.json() as Promise<T>;
@@ -114,16 +119,14 @@ async function uploadRequest<T>(path: string, body: FormData): Promise<T> {
       body,
       cache: "no-store"
     });
-  } catch (error) {
+  } catch {
     throw new Error(
-      `Could not reach API server for ${path}. Check NEXT_PUBLIC_API_URL or BACKEND_API_URL. ${
-        error instanceof Error ? error.message : "Unknown network error."
-      }`
+      "Could not connect. Check your internet connection and try again."
     );
   }
 
   if (!response.ok) {
-    let message = `API request failed for ${path} (${response.status} ${response.statusText || "HTTP error"})`;
+    let message = `Something went wrong (error ${response.status}). Please try again.`;
     let code: string | undefined;
     try {
       const responseText = await response.text();
@@ -139,7 +142,7 @@ async function uploadRequest<T>(path: string, body: FormData): Promise<T> {
     } catch {
       // Keep default message if response is not JSON.
     }
-    throw new ApiRequestError(message, { status: response.status, path, code });
+    throw new ApiRequestError(userMessage(message, response.status), { status: response.status, path, code });
   }
 
   return response.json() as Promise<T>;

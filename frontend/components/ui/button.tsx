@@ -1,27 +1,14 @@
-"use client";
-
-import { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost";
-};
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
-export function buttonStyles(
-  variant: "primary" | "secondary" | "ghost" = "primary",
-  className?: string
-) {
+export function buttonStyles(variant: ButtonVariant = "primary", className?: string) {
   return cn(
-    "app-press inline-flex items-center justify-center rounded-full px-5 py-3 text-sm font-black transition duration-200 ease-out focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background disabled:pointer-events-none disabled:opacity-55",
-    variant === "primary" &&
-      "bg-primary text-primary-foreground shadow-[var(--shadow-card)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-hover)]",
-    variant === "secondary" &&
-      "border border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm hover:border-[color:var(--gold)] hover:bg-[var(--surface-strong)]",
-    variant === "ghost" && "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]",
+    "app-press inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-control px-5 py-2.5 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground aria-disabled:pointer-events-none",
+    variant === "primary" && "border border-transparent bg-primary text-primary-foreground hover:bg-[var(--primary-hover)]",
+    variant === "secondary" && "border border-border bg-card text-foreground hover:border-primary hover:bg-secondary hover:text-secondary-foreground",
+    variant === "ghost" && "text-muted-foreground hover:bg-muted hover:text-foreground",
+    variant === "danger" && "border border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20",
     className
   );
-}
-
-export function Button({ variant = "primary", className, ...props }: Props) {
-  return <button {...props} className={buttonStyles(variant, className)} />;
 }

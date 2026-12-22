@@ -25,7 +25,7 @@ export function LiveKitStage({
         video={publish}
         audio={publish}
         data-lk-theme="default"
-        className="h-full w-full overflow-hidden rounded-[24px] bg-slate-950"
+        className="h-full w-full overflow-hidden rounded-card bg-black"
       >
         <VideoConference />
         <RoomAudioRenderer />

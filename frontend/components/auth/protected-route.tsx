@@ -26,7 +26,7 @@ export function ProtectedRoute({
       return;
     }
     if (!currentUser) {
-      router.replace("/login");
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
       return;
     }
     if (currentUser.role !== role) {
@@ -36,8 +36,9 @@ export function ProtectedRoute({
 
   if (!mounted || !currentUser || currentUser.role !== role) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F7F4EF] text-slate-600">
-        Loading workspace...
+      <main className="app-page p-6" role="status" aria-label="Loading">
+        <div className="app-skeleton h-16 rounded-card" />
+        <div className="app-skeleton mt-6 h-72 rounded-card" />
       </main>
     );
   }

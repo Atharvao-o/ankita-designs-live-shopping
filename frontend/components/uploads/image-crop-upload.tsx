@@ -1,8 +1,10 @@
-﻿"use client";
+"use client";
 
 import Cropper, { Area } from "react-easy-crop";
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { ImagePlus, RotateCcw, Upload, X } from "lucide-react";
+import { ChangeEvent, useEffect, useState } from "react";
+import { ImagePlus } from "lucide-react";
+import { Notice } from "@/components/ui/app-primitives";
+import { buttonStyles } from "@/components/ui/button";
 import { uploadImage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -104,18 +106,7 @@ export function ImageCropUpload({
     };
   }, [sourceUrl]);
 
-  const helperText = useMemo(() => {
-    if (preset === "product") {
-      return "JPG, PNG, or WebP. Max 5MB. Crop output: 1200 x 1500.";
-    }
-    if (preset === "banner") {
-      return "JPG, PNG, or WebP. Max 5MB. Crop output: 1600 x 900.";
-    }
-    if (preset === "advertisement") {
-      return "JPG, PNG, or WebP. Max 5MB. Crop output: 1600 x 500. Keep important text within the center area.";
-    }
-    return "JPG, PNG, or WebP. Max 5MB. Crop output: 512 x 512.";
-  }, [preset]);
+  const helperText = preset === "advertisement" ? "JPG, PNG or WebP, up to 5 MB. Keep any text near the middle." : "JPG, PNG or WebP, up to 5 MB.";
 
   const selectImage = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -166,34 +157,30 @@ export function ImageCropUpload({
     }
   };
 
+  const previewSize = preset === "advertisement" ? "aspect-[16/5] w-full" : preset === "banner" ? "aspect-video w-full max-w-sm" : preset === "profile" || preset === "logo" ? "aspect-square w-24" : preset === "package" ? "aspect-[4/3] w-40" : "aspect-[4/5] w-24";
+
   return (
-    <div className={cn("rounded-[22px] border border-[color:var(--border)] bg-[var(--surface)] p-4", className)}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-black text-[var(--text)]">{label}</p>
-          <p className="mt-1 text-xs font-semibold leading-5 text-[var(--muted)]">{helperText}</p>
+    <div className={cn("rounded-control border border-border bg-muted p-4", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-40">
+          <p className="text-sm font-semibold text-foreground">{label}</p>
+          <p className="mt-0.5 text-sm leading-5 text-muted-foreground">{helperText}</p>
         </div>
-        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[color:var(--border)] bg-[var(--surface-strong)] px-4 py-2 text-sm font-black text-[var(--text)] transition hover:text-[var(--gold)]">
-          <ImagePlus className="h-4 w-4" />
-          Choose
-          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={selectImage} />
+        <label className={cn(buttonStyles("secondary", "cursor-pointer gap-2 !px-4"), "focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background")}>
+          <ImagePlus className="h-4 w-4" aria-hidden />
+          {previewUrl ? "Change" : "Choose"}
+          <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`${label}: choose an image`} className="sr-only" onChange={selectImage} />
         </label>
       </div>
 
-      {previewUrl ? (
-        <div className="mt-4 overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[var(--bg-soft)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={previewUrl}
-            alt="Uploaded preview"
-            className={cn("w-full object-cover", preset === "advertisement" ? "aspect-[16/5]" : preset === "banner" ? "aspect-video" : preset === "profile" || preset === "logo" ? "aspect-square" : preset === "package" ? "aspect-[4/3]" : "aspect-[4/5]")}
-          />
-        </div>
+      {previewUrl && !sourceUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={previewUrl} alt={`${label} preview`} className={cn("mt-4 rounded-control border border-border bg-card object-cover", previewSize)} />
       ) : null}
 
       {sourceUrl ? (
         <div className="mt-4">
-          <div className="relative h-[360px] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-slate-950">
+          <div className="relative h-72 overflow-hidden rounded-control border border-border bg-black">
             <Cropper
               image={sourceUrl}
               crop={crop}
@@ -204,42 +191,20 @@ export function ImageCropUpload({
               onCropComplete={(_, areaPixels) => setCroppedAreaPixels(areaPixels)}
             />
           </div>
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="flex flex-1 items-center gap-3 text-sm font-semibold text-[var(--muted)]">
-              Zoom
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={zoom}
-                onChange={(event) => setZoom(Number(event.target.value))}
-                className="w-full accent-[var(--coral)]"
-              />
-            </label>
-            <button type="button" onClick={() => setZoom(1)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[color:var(--border)] px-3 text-sm font-black text-[var(--text)]">
-              <RotateCcw className="h-4 w-4" />
-              Reset
-            </button>
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={uploadCroppedImage}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[var(--coral)] px-4 text-sm font-black text-white disabled:opacity-60"
-            >
-              <Upload className="h-4 w-4" />
-              {isUploading ? "Uploading..." : "Crop & Upload"}
-            </button>
-            <button type="button" onClick={() => setSourceUrl("")} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[color:var(--border)] px-3 text-[var(--muted)]">
-              <X className="h-4 w-4" />
-            </button>
+          <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium text-foreground">
+            Zoom
+            <input type="range" min={1} max={3} step={0.05} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="w-full accent-primary" />
+          </label>
+          <p className="truncate text-sm text-muted-foreground">{sourceFileName || cropPreset.label}</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={isUploading} onClick={uploadCroppedImage} className={buttonStyles("primary", "flex-1")}>{isUploading ? "Uploading…" : "Use this image"}</button>
+            <button type="button" onClick={() => setSourceUrl("")} className={buttonStyles("ghost")}>Cancel</button>
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">{sourceFileName ? `Selected: ${sourceFileName}` : cropPreset.label}</p>
         </div>
       ) : null}
 
-      {warning ? <p className="mt-3 rounded-xl border border-amber-300/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-200">{warning}</p> : null}
-      {error ? <p className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-300">{error}</p> : null}
+      {warning ? <Notice tone="warning" className="mt-3">{warning}</Notice> : null}
+      {error ? <Notice tone="error" className="mt-3">{error}</Notice> : null}
     </div>
   );
 }
@@ -288,6 +253,4 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     image.src = src;
   });
 }
-
-
 

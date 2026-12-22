@@ -1,26 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowLeft,
-  Eye,
-  Gavel,
-  MessageCircleMore,
-  Minus,
-  Package,
-  Plus,
-  Radio,
-  Send,
-  Share2,
-  ShoppingBag,
-  ShoppingCart,
-  Store,
-  X
-} from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Eye, Minus, Plus, Share2, ShoppingBag, Store, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Screen } from "@/components/layout/screen";
 import { AppImage } from "@/components/ui/app-image";
+import { AppEmptyState, LiveBadge, Notice } from "@/components/ui/app-primitives";
 import { buttonStyles } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
 import { useExpoStore } from "@/lib/cart-store";
@@ -32,26 +18,18 @@ import {
   getLiveSessionState,
   getStall,
   getStallProducts,
+  isApiNotFoundError,
   joinLiveSession,
   placeBargainOffer,
   postLiveMessage
 } from "@/lib/api";
-import { BargainState, LiveChatMessage, LiveKitConnection, Product, Stall } from "@/lib/types";
+import { BargainState, LiveKitConnection, Product, Stall } from "@/lib/types";
 import { UserLiveKitViewer } from "@/components/live/user-livekit-viewer";
-import { LiveElapsedCounter } from "@/components/marketplace/live-timers";
-import { ResponsiveDeviceView } from "@/components/mobile/responsive-device-view";
+import { LiveChatPanel } from "@/components/live/live-chat-panel";
+import { useDeviceExperience } from "@/components/mobile/responsive-device-view";
 
 type LiveViewStatus = "connecting" | "live" | "offline";
-type CommerceSheet = "chat" | "products" | "bargain" | null;
 type RailTab = "chat" | "products" | "offers";
-type QuantitySetter = (updater: (current: number) => number) => void;
-
-function productDiscount(product: Product) {
-  if (!product.compareAtPrice || product.compareAtPrice <= product.price) {
-    return 0;
-  }
-  return Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100);
-}
 
 function productImage(product?: Product | null) {
   return product?.images?.[0] || "/products/product-placeholder.png";
@@ -75,29 +53,17 @@ function compactCount(value: number) {
   return String(value);
 }
 
-function initialsFor(name: string) {
-  const initials = name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-  return initials || "AD";
-}
-
 export function LiveRoom({ stallId }: { stallId: string }) {
   const router = useRouter();
   const [quantity, setQuantity] = useState(1);
-  const [cartPulse, setCartPulse] = useState(false);
   const [message, setMessage] = useState("");
-  const [mobileSheet, setMobileSheet] = useState<CommerceSheet>(null);
+  const [mobileSheet, setMobileSheet] = useState<RailTab | null>(null);
   const [desktopTab, setDesktopTab] = useState<RailTab>("chat");
   const [livekitConnection, setLivekitConnection] = useState<LiveKitConnection | null>(null);
   const [streamError, setStreamError] = useState("");
   const [chatError, setChatError] = useState("");
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [liveSessionId, setLiveSessionId] = useState("");
-  const [liveStartedAt, setLiveStartedAt] = useState<string | null>(null);
   const [stall, setStall] = useState<Stall | null>(null);
   const [productCatalog, setProductCatalog] = useState<Product[]>([]);
   const [pinnedProduct, setPinnedProduct] = useState<Product | null>(null);
@@ -109,7 +75,12 @@ export function LiveRoom({ stallId }: { stallId: string }) {
   const [dataError, setDataError] = useState("");
   const [shareStatus, setShareStatus] = useState("");
   const [isJoining, setIsJoining] = useState(true);
+  const [isMissing, setIsMissing] = useState(false);
+  const experience = useDeviceExperience();
+  const closeSheet = useCallback(() => setMobileSheet(null), []);
 
+  const cartCount = useExpoStore((state) => state.cart.reduce((sum, item) => sum + item.quantity, 0));
+  const addLocalItem = useExpoStore((state) => state.addToCart);
   const openCart = useExpoStore((state) => state.openCart);
   const setCartItems = useExpoStore((state) => state.setCartItems);
   const liveSession = useExpoStore((state) => state.liveSession);
@@ -120,25 +91,14 @@ export function LiveRoom({ stallId }: { stallId: string }) {
   const mergeChatMessages = useExpoStore((state) => state.mergeChatMessages);
   const pinProduct = useExpoStore((state) => state.pinProduct);
 
-  const vendorName = stall?.vendorName ?? stall?.assignedVendorName ?? "Vendor";
-  const stallName = stall?.name ?? stallId;
+  const vendorName = stall?.vendorName ?? stall?.assignedVendorName ?? stall?.name ?? "Vendor";
   const featured = useMemo(
     () => pinnedProduct ?? productCatalog.find((item) => item.id === liveSession.pinnedProductId) ?? null,
     [liveSession.pinnedProductId, pinnedProduct, productCatalog]
   );
-  const relatedProducts = useMemo(
-    () => productCatalog.filter((item) => item.id !== featured?.id).slice(0, 8),
-    [featured?.id, productCatalog]
-  );
-  const productQueue = useMemo(
-    () => [featured, ...relatedProducts].filter((item): item is Product => Boolean(item)).slice(0, 8),
-    [featured, relatedProducts]
-  );
-  const recentMessages = chatMessages.slice(-5);
   const viewerCount = liveSession.viewerCount ?? stall?.viewerCount ?? 0;
   const canChat = currentUser?.role === "user";
   const liveStatus: LiveViewStatus = isJoining ? "connecting" : liveSession.status === "live" ? "live" : "offline";
-  const hasBargain = Boolean(bargainState?.session);
 
   const syncOfferDraftFromBargainState = useCallback((state: BargainState | null) => {
     const session = state?.session;
@@ -176,9 +136,9 @@ export function LiveRoom({ stallId }: { stallId: string }) {
         setProductCatalog(productsResponse.filter((product) => product.status === "active"));
         setDataError("");
       } catch (error) {
-        if (active) {
-          setDataError(error instanceof Error ? error.message : "Could not load stall products.");
-        }
+        if (!active) return;
+        if (isApiNotFoundError(error)) setIsMissing(true);
+        else setDataError("We couldn't load this stall's products.");
       }
     };
     loadStallProducts();
@@ -188,6 +148,14 @@ export function LiveRoom({ stallId }: { stallId: string }) {
   }, [stallId]);
 
   useEffect(() => {
+    // Opened from "Ask for best price" on a stall.
+    if (new URLSearchParams(window.location.search).get("intent") !== "best-price") return;
+    setDesktopTab("offers");
+    setMobileSheet("offers");
+  }, []);
+
+  useEffect(() => {
+    if (isMissing) return;
     let active = true;
     setChatMessages([]);
 
@@ -195,7 +163,6 @@ export function LiveRoom({ stallId }: { stallId: string }) {
       const session = response.live_session;
       const sessionId = session.id ?? session.liveSessionId;
       if (sessionId) setLiveSessionId(sessionId);
-      setLiveStartedAt(session.started_at ?? session.startedAt ?? null);
       const pinnedProductId = session.pinnedProductId ?? session.pinned_product_id ?? response.pinned_product?.id;
       syncLiveSession({
         status: session.status,
@@ -214,7 +181,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
             setBargainError("");
           })
           .catch(() => {
-            if (active) setBargainError("Could not load bargain state.");
+            if (active) setBargainError("Could not load offers.");
           });
       }
     };
@@ -226,7 +193,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
         if (!active) return;
         applyRoomState(response);
         setLivekitConnection(response.livekit);
-        setStreamError(response.livekit?.mode === "real" ? "" : "Camera streaming is not available for this session.");
+        setStreamError(response.livekit?.mode === "real" ? "" : "");
       } catch (error) {
         if (active) {
           setStreamError(error instanceof Error ? error.message : "Could not join stream. Please try again.");
@@ -259,7 +226,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
           setChatError("");
         }
       } catch {
-        if (active) setChatError("Could not refresh chat. Retrying...");
+        if (active) setChatError("Chat is reconnecting…");
       }
     };
 
@@ -269,7 +236,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [pinProduct, setChatMessages, stallId, syncLiveSession, syncOfferDraftFromBargainState]);
+  }, [isMissing, pinProduct, setChatMessages, stallId, syncLiveSession, syncOfferDraftFromBargainState]);
 
   const addProductToCart = useCallback(
     async (product: Product | null = featured, itemQuantity = quantity, shouldOpenCart = true) => {
@@ -281,20 +248,23 @@ export function LiveRoom({ stallId }: { stallId: string }) {
         setDataError("This product is currently out of stock.");
         return false;
       }
+      if (!currentUser) {
+        addLocalItem({ id: product.id, title: product.title, price: product.price, quantity: itemQuantity, vendorName, image: productImage(product), vendorId: product.vendorId, stallId: product.stallId });
+        if (shouldOpenCart) openCart();
+        return true;
+      }
       try {
         const items = await addCartItem(product.id, itemQuantity, liveSessionId || liveSession.id);
         setCartItems(items);
         if (shouldOpenCart) openCart();
         setDataError("");
-        setCartPulse(true);
-        window.setTimeout(() => setCartPulse(false), 450);
         return true;
       } catch (error) {
         setDataError(error instanceof Error ? error.message : "Could not add product to cart.");
         return false;
       }
     },
-    [featured, liveSession.id, liveSessionId, openCart, quantity, setCartItems]
+    [addLocalItem, currentUser, featured, liveSession.id, liveSessionId, openCart, quantity, setCartItems, vendorName]
   );
 
   const buyNow = useCallback(
@@ -307,11 +277,11 @@ export function LiveRoom({ stallId }: { stallId: string }) {
 
   const submitBargainOffer = async () => {
     if (!bargainState?.session) {
-      setBargainError("Vendor has not opened bargaining yet.");
+      setBargainError("The vendor isn't taking offers yet.");
       return;
     }
     if (!currentUser || currentUser.role !== "user") {
-      setBargainError("Login as a customer to bargain.");
+      setBargainError("Log in as a shopper to make an offer.");
       return;
     }
     try {
@@ -329,7 +299,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
     const text = message.trim();
     if (!text) return;
     if (!canChat || !currentUser) {
-      setChatError("Please login as a customer to chat.");
+      setChatError("Log in as a shopper to chat.");
       return;
     }
     const sessionId = liveSessionId || liveSession.id;
@@ -357,723 +327,255 @@ export function LiveRoom({ stallId }: { stallId: string }) {
     }
   };
 
-  const leaveLive = () => router.push(stall?.exhibitionId ? `/exhibition/${stall.exhibitionId}` : "/exhibitions");
+  const leaveHref = stall?.exhibitionId ? `/exhibition/${stall.exhibitionId}` : "/exhibitions";
 
-  const shareLive = useCallback(async () => {
-    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
-    const shareTitle = `${vendorName} live at ${stallName}`;
+  const shareLive = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ title: shareTitle, text: "Join this Ankita Designs live shopping room.", url: shareUrl });
-        setShareStatus("Shared live room.");
-      } else if (navigator.clipboard && shareUrl) {
-        await navigator.clipboard.writeText(shareUrl);
-        setShareStatus("Live link copied.");
-      } else {
-        setShareStatus("Copy this page link to share.");
+        await navigator.share({ title: `${vendorName} live on Ankita Designs`, url: window.location.href });
+        return;
       }
+      await navigator.clipboard.writeText(window.location.href);
+      setShareStatus("Link copied");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      setShareStatus("Could not share. Try copying the link.");
+      setShareStatus("Could not copy the link");
     }
     window.setTimeout(() => setShareStatus(""), 2400);
-  }, [stallName, vendorName]);
-
-  const sharedRoomProps = {
-    stall,
-    vendorName,
-    stallName,
-    liveStatus,
-    viewerCount,
-    liveStartedAt,
-    featured,
-    relatedProducts,
-    productQueue,
-    productCatalog,
-    quantity,
-    setQuantity,
-    cartPulse,
-    livekitConnection,
-    isJoining,
-    streamError,
-    messages: recentMessages,
-    message,
-    setMessage,
-    onSubmit: submitMessage,
-    canChat,
-    chatError,
-    isSendingMessage,
-    bargainState,
-    offerDraft,
-    setOfferDraft,
-    onPlaceOffer: submitBargainOffer,
-    bargainError,
-    onAddToCart: addProductToCart,
-    onBuyNow: buyNow,
-    onShowOrders: () => router.push("/orders"),
-    onLeave: leaveLive,
-    onShare: shareLive,
-    onOpenCart: openCart,
-    shareStatus,
-    dataError,
-    hasBargain
   };
 
-  return (
-    <Screen>
-      <ResponsiveDeviceView
-        mobile={
-          <MobileLiveCommerceRoom
-            {...sharedRoomProps}
-            activeSheet={mobileSheet}
-            setActiveSheet={setMobileSheet}
-          />
-        }
-        desktop={
-          <DesktopLiveCommerceRoom
-            {...sharedRoomProps}
-            activeTab={desktopTab}
-            setActiveTab={setDesktopTab}
-          />
-        }
-      />
-      <CartDrawer />
-    </Screen>
-  );
-}
-
-function MobileLiveCommerceRoom({
-  stall,
-  vendorName,
-  stallName,
-  liveStatus,
-  viewerCount,
-  liveStartedAt,
-  featured,
-  relatedProducts,
-  productQueue,
-  productCatalog,
-  quantity,
-  setQuantity,
-  cartPulse,
-  livekitConnection,
-  isJoining,
-  streamError,
-  messages,
-  message,
-  setMessage,
-  onSubmit,
-  canChat,
-  chatError,
-  isSendingMessage,
-  activeSheet,
-  setActiveSheet,
-  bargainState,
-  offerDraft,
-  setOfferDraft,
-  onPlaceOffer,
-  bargainError,
-  onAddToCart,
-  onBuyNow,
-  onShowOrders,
-  onLeave,
-  onShare,
-  onOpenCart,
-  shareStatus,
-  dataError,
-  hasBargain
-}: LiveRoomSharedProps & {
-  activeSheet: CommerceSheet;
-  setActiveSheet: (sheet: CommerceSheet) => void;
-}) {
-  return (
-    <section className="h-[100dvh] w-full overflow-hidden bg-[#05040A] text-white" aria-label="Customer live shopping room">
-      <div className="relative h-full w-full overflow-hidden bg-[#05040A]">
-        <LiveVideoSurface
-          livekitConnection={livekitConnection}
-          isJoining={isJoining}
-          streamError={streamError}
-        />
-        <VideoScrims />
-
-        <TopLiveOverlay
-          stall={stall}
-          vendorName={vendorName}
-          stallName={stallName}
-          liveStatus={liveStatus}
-          viewerCount={viewerCount}
-          liveStartedAt={liveStartedAt}
-          onLeave={onLeave}
-        />
-
-        <RecentChatOverlay messages={messages} className="bottom-[calc(13.8rem+env(safe-area-inset-bottom))]" />
-
-        <MobilePinnedProductCard
-          product={featured}
-          quantity={quantity}
-          setQuantity={setQuantity}
-          cartPulse={cartPulse}
-          onAddToCart={() => void onAddToCart(featured)}
-          onBuyNow={() => void onBuyNow(featured)}
-          dataError={dataError}
-        />
-
-        <MobileActionDock
-          message={message}
-          setMessage={setMessage}
-          onSubmit={onSubmit}
-          canChat={canChat}
-          chatError={chatError}
-          isSendingMessage={isSendingMessage}
-          productCount={productCatalog.length}
-          hasBargain={hasBargain}
-          onOpenProducts={() => setActiveSheet("products")}
-          onOpenBargain={() => setActiveSheet("bargain")}
-          onOpenChat={() => setActiveSheet("chat")}
-          onShare={onShare}
-          onOpenCart={onOpenCart}
-          shareStatus={shareStatus}
-        />
-      </div>
-
-      <LiveBottomSheet
-        open={activeSheet === "chat"}
-        title="Live chat"
-        description="Read the full customer conversation and send a message."
-        onClose={() => setActiveSheet(null)}
-      >
-        <ChatSheetContent
-          messages={messages}
-          message={message}
-          setMessage={setMessage}
-          onSubmit={onSubmit}
-          canChat={canChat}
-          chatError={chatError}
-          isSendingMessage={isSendingMessage}
-        />
-      </LiveBottomSheet>
-
-      <LiveBottomSheet
-        open={activeSheet === "products"}
-        title="Live products"
-        description="Browse products available in this live room."
-        onClose={() => setActiveSheet(null)}
-      >
-        <ProductSheetContent
-          featured={featured}
-          products={productQueue}
-          onAddToCart={onAddToCart}
-          onBuyNow={onBuyNow}
-        />
-      </LiveBottomSheet>
-
-      <LiveBottomSheet
-        open={activeSheet === "bargain"}
-        title="Live offer"
-        description="Make a real offer only when the vendor has opened bargaining."
-        onClose={() => setActiveSheet(null)}
-      >
-        <CustomerBargainPanel
-          bargainState={bargainState}
-          offerDraft={offerDraft}
-          setOfferDraft={setOfferDraft}
-          onPlaceOffer={onPlaceOffer}
-          onAddToCart={() => void onAddToCart(featured)}
-          error={bargainError}
-          tone="dark"
-        />
-      </LiveBottomSheet>
-    </section>
-  );
-}
-
-function DesktopLiveCommerceRoom({
-  stall,
-  vendorName,
-  stallName,
-  liveStatus,
-  viewerCount,
-  liveStartedAt,
-  featured,
-  relatedProducts,
-  productQueue,
-  productCatalog,
-  quantity,
-  setQuantity,
-  cartPulse,
-  livekitConnection,
-  isJoining,
-  streamError,
-  messages,
-  message,
-  setMessage,
-  onSubmit,
-  canChat,
-  chatError,
-  isSendingMessage,
-  activeTab,
-  setActiveTab,
-  bargainState,
-  offerDraft,
-  setOfferDraft,
-  onPlaceOffer,
-  bargainError,
-  onAddToCart,
-  onBuyNow,
-  onShowOrders,
-  onLeave,
-  onShare,
-  onOpenCart,
-  shareStatus,
-  dataError
-}: LiveRoomSharedProps & {
-  activeTab: RailTab;
-  setActiveTab: (tab: RailTab) => void;
-}) {
-  return (
-    <section className="h-[100dvh] w-full overflow-hidden bg-[#05040A] p-3 text-white lg:p-5" aria-label="Desktop customer live shopping room">
-      <div className="mx-auto grid h-full max-w-[1800px] grid-cols-[minmax(0,1fr)_minmax(340px,32vw)] gap-4">
-        <div className="relative min-w-0 overflow-hidden rounded-[28px] border border-white/10 bg-[#080911] shadow-[0_34px_120px_rgba(0,0,0,0.48)]">
-          <LiveVideoSurface
-            livekitConnection={livekitConnection}
-            isJoining={isJoining}
-            streamError={streamError}
-          />
-          <VideoScrims />
-          <TopLiveOverlay
-            stall={stall}
-            vendorName={vendorName}
-            stallName={stallName}
-            liveStatus={liveStatus}
-            viewerCount={viewerCount}
-            liveStartedAt={liveStartedAt}
-            onLeave={onLeave}
-            desktop
-          />
-          <RecentChatOverlay messages={messages} className="bottom-8 max-w-[48rem]" />
-          <DesktopPinnedProductOverlay
-            product={featured}
-            onAddToCart={() => void onAddToCart(featured)}
-            onBuyNow={() => void onBuyNow(featured)}
-            cartPulse={cartPulse}
-            dataError={dataError}
-          />
+  if (isMissing) {
+    return (
+      <LiveFrame>
+        <div className="grid min-h-[100dvh] place-items-center p-4">
+          <h1 className="sr-only">Live room</h1>
+          <AppEmptyState icon={Store} title="We couldn't open this live room" description="The stall may have closed, or the link is wrong." actionHref="/exhibitions" actionLabel="See events" className="w-full max-w-md" />
         </div>
+      </LiveFrame>
+    );
+  }
 
-        <aside className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-white/10 bg-[#11131D] shadow-[0_28px_90px_rgba(0,0,0,0.34)]" aria-label="Live commerce panel">
-          <div className="shrink-0 border-b border-white/10 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-black uppercase tracking-[0.16em] text-[#F4C879]">Live storefront</p>
-                <h1 className="mt-1 truncate text-xl font-black tracking-[-0.03em] text-white">{vendorName}</h1>
-                <p className="mt-1 truncate text-sm font-semibold text-slate-400">{stallName}</p>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" onClick={onShare} className="grid h-11 w-11 place-items-center rounded-full border border-white/10 bg-white/8 text-white hover:bg-white/14" aria-label="Share live room">
-                  <Share2 className="h-4 w-4" />
-                </button>
-                <button type="button" onClick={onOpenCart} className="grid h-11 w-11 place-items-center rounded-full border border-white/10 bg-white/8 text-white hover:bg-white/14" aria-label="Open cart">
-                  <ShoppingCart className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            {shareStatus ? <p className="mt-2 rounded-2xl bg-white/10 px-3 py-2 text-xs font-bold text-slate-200">{shareStatus}</p> : null}
-            <div className="mt-4 grid grid-cols-3 gap-1 rounded-full border border-white/10 bg-[#080911] p-1" role="tablist" aria-label="Live room panel">
-              {[
-                ["chat", "Chat", MessageCircleMore],
-                ["products", `Products ${productCatalog.length}`, ShoppingBag],
-                ["offers", "Offers", Gavel]
-              ].map(([key, label, Icon]) => (
+  const isLive = liveStatus === "live";
+  const chat = (
+    <LiveChatPanel
+      className="h-full"
+      messages={chatMessages}
+      message={message}
+      setMessage={setMessage}
+      onSubmit={submitMessage}
+      isSending={isSendingMessage}
+      errorText={chatError}
+      disabledText={!currentUser ? "Log in to join the chat." : !canChat ? "Only shoppers can chat here." : !isLive ? "Chat opens when the vendor is live." : ""}
+      loginHref={currentUser ? undefined : `/login?next=/live/${stallId}`}
+    />
+  );
+  const products = <LiveProductList featuredId={featured?.id} products={productCatalog} onAdd={(product) => void addProductToCart(product, 1)} />;
+  const offers = (
+    <CustomerBargainPanel
+      bargainState={bargainState}
+      offerDraft={offerDraft}
+      setOfferDraft={setOfferDraft}
+      onPlaceOffer={submitBargainOffer}
+      onAddToCart={() => void addProductToCart(featured, 1)}
+      error={bargainError}
+      loginHref={currentUser ? undefined : `/login?next=/live/${stallId}`}
+    />
+  );
+  const video = (
+    <div data-tour-id="live-video" className="absolute inset-0 bg-black">
+      {livekitConnection?.mode === "real" ? (
+        <UserLiveKitViewer connection={livekitConnection} className="h-full w-full" />
+      ) : (
+        <StreamStatus vendorName={vendorName} stall={stall} status={liveStatus} error={streamError} />
+      )}
+    </div>
+  );
+  const pinned = featured ? (
+    <PinnedProduct product={featured} quantity={quantity} setQuantity={setQuantity} onAdd={() => void addProductToCart(featured)} onBuy={() => void buyNow(featured)} error={dataError} />
+  ) : dataError ? (
+    <Notice tone="error">{dataError}</Notice>
+  ) : null;
+  const actions = (
+    <>
+      <button type="button" onClick={shareLive} className={roundButton} aria-label="Share live room"><Share2 className="h-5 w-5" aria-hidden /></button>
+      <button type="button" onClick={openCart} className={cn(roundButton, "relative")} aria-label={`Open cart, ${cartCount} items`}>
+        <ShoppingBag className="h-5 w-5" aria-hidden />
+        {cartCount ? <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground">{cartCount}</span> : null}
+      </button>
+    </>
+  );
+  const header = (
+    <div className="flex items-center gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:p-4">
+      <Link href={leaveHref} className={roundButton} aria-label="Leave live room"><ArrowLeft className="h-5 w-5" aria-hidden /></Link>
+      <div className="min-w-0 flex-1 rounded-control bg-black/60 px-3 py-1.5">
+        <h1 className="truncate text-sm font-bold text-white sm:text-base">{vendorName}</h1>
+        <p className="flex items-center gap-2 text-xs text-white/85">
+          {isLive ? (
+            <><LiveBadge label="LIVE" className="!min-h-5" /><span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" aria-hidden />{compactCount(viewerCount)}<span className="sr-only"> watching</span></span></>
+          ) : liveStatus === "connecting" ? "Connecting…" : "Not live"}
+        </p>
+      </div>
+      {actions}
+    </div>
+  );
+
+  if (!experience) {
+    return <LiveFrame><h1 className="sr-only">Live room</h1><div className="h-[100dvh]" role="status" aria-label="Loading live room" /></LiveFrame>;
+  }
+
+  if (experience === "desktop") {
+    return (
+      <LiveFrame>
+        <main className="grid h-[100dvh] grid-cols-[minmax(0,1fr)_340px] gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-4 lg:p-4">
+          <div className="relative overflow-hidden rounded-card border border-border">
+            {video}
+            <div className="absolute inset-x-0 top-0 z-10">{header}</div>
+            {shareStatus ? <p role="status" className="absolute bottom-4 left-4 z-10 rounded-control bg-black/80 px-4 py-2 text-sm font-semibold text-white">{shareStatus}</p> : null}
+          </div>
+          <aside aria-label="Shop and chat" className="app-card flex min-h-0 flex-col overflow-hidden">
+            <div role="tablist" aria-label="Live room" className="grid grid-cols-3 border-b border-border px-2">
+              {([["chat", "Chat"], ["products", `Products (${productCatalog.length})`], ["offers", "Best price"]] as const).map(([key, label]) => (
                 <button
-                  key={key as string}
+                  key={key}
                   type="button"
                   role="tab"
-                  aria-selected={activeTab === key}
-                  onClick={() => setActiveTab(key as RailTab)}
-                  className={cn(
-                    "inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-3 text-xs font-black transition",
-                    activeTab === key ? "bg-white text-[#11131D]" : "text-slate-300 hover:bg-white/10 hover:text-white"
-                  )}
+                  id={`live-tab-${key}`}
+                  aria-controls="live-tabpanel"
+                  aria-selected={desktopTab === key}
+                  onClick={() => setDesktopTab(key)}
+                  className={cn("min-h-12 border-b-2 px-1 text-sm font-semibold", desktopTab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span className="truncate">{label as string}</span>
+                  {label}
                 </button>
               ))}
             </div>
-          </div>
+            <div role="tabpanel" id="live-tabpanel" aria-labelledby={`live-tab-${desktopTab}`} className="min-h-0 flex-1 overflow-y-auto p-4">
+              {desktopTab === "chat" ? chat : desktopTab === "products" ? products : offers}
+            </div>
+            {pinned ? <div className="border-t border-border p-4">{pinned}</div> : null}
+          </aside>
+        </main>
+        <CartDrawer />
+      </LiveFrame>
+    );
+  }
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {activeTab === "chat" ? (
-              <ChatSheetContent
-                messages={messages}
-                message={message}
-                setMessage={setMessage}
-                onSubmit={onSubmit}
-                canChat={canChat}
-                chatError={chatError}
-                isSendingMessage={isSendingMessage}
-                desktop
-              />
-            ) : activeTab === "products" ? (
-              <ProductSheetContent
-                featured={featured}
-                products={productQueue}
-                onAddToCart={onAddToCart}
-                onBuyNow={onBuyNow}
-                desktop
-              />
-            ) : (
-              <CustomerBargainPanel
-                bargainState={bargainState}
-                offerDraft={offerDraft}
-                setOfferDraft={setOfferDraft}
-                onPlaceOffer={onPlaceOffer}
-                onAddToCart={() => void onAddToCart(featured)}
-                error={bargainError}
-                tone="dark"
-              />
-            )}
+  return (
+    <LiveFrame>
+      <main className="relative flex h-[100dvh] flex-col overflow-hidden">
+        {video}
+        <div className="relative z-10">{header}</div>
+        <div className="relative z-10 mt-auto grid gap-2 bg-gradient-to-t from-black via-black/80 to-transparent p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-10">
+          {chatMessages.length ? (
+            <ul aria-hidden className="pointer-events-none grid gap-1">
+              {chatMessages.slice(-3).map((entry) => (
+                <li key={entry.id} className="line-clamp-2 w-fit max-w-full rounded-control bg-black/70 px-3 py-1.5 text-sm text-white"><b className="mr-1.5 font-semibold text-gold">{entry.senderName}</b>{entry.message}</li>
+              ))}
+            </ul>
+          ) : null}
+          {shareStatus ? <p role="status" className="text-sm font-semibold text-white">{shareStatus}</p> : null}
+          {pinned ? <div className="app-card p-3">{pinned}</div> : null}
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" onClick={() => setMobileSheet("chat")} className={buttonStyles("secondary", "!px-2")}>Chat</button>
+            <button type="button" onClick={() => setMobileSheet("products")} className={buttonStyles("secondary", "!px-2")}>Products ({productCatalog.length})</button>
+            <button type="button" onClick={() => setMobileSheet("offers")} className={buttonStyles("secondary", "!px-2")}>Best price</button>
           </div>
+        </div>
+      </main>
+      <LiveBottomSheet open={mobileSheet === "chat"} title="Live chat" onClose={closeSheet}><div className="h-[52dvh]">{chat}</div></LiveBottomSheet>
+      <LiveBottomSheet open={mobileSheet === "products"} title="Products" onClose={closeSheet}>{products}</LiveBottomSheet>
+      <LiveBottomSheet open={mobileSheet === "offers"} title="Ask for a best price" onClose={closeSheet}>{offers}</LiveBottomSheet>
+      <CartDrawer />
+    </LiveFrame>
+  );
+}
 
-          <RailCheckoutBar
-            product={featured}
-            quantity={quantity}
-            setQuantity={setQuantity}
-            onAddToCart={() => void onAddToCart(featured)}
-            onBuyNow={() => void onBuyNow(featured)}
-            onShowOrders={onShowOrders}
-            cartPulse={cartPulse}
-          />
-        </aside>
+const roundButton = "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85";
+
+/** Video looks best on black, so the live room uses the dark tokens in both themes. */
+function LiveFrame({ children }: { children: ReactNode }) {
+  return <div className="dark app-page" data-theme="dark">{children}</div>;
+}
+
+function StreamStatus({ vendorName, stall, status, error }: { vendorName: string; stall: Stall | null; status: LiveViewStatus; error: string }) {
+  const image = stall?.bannerImage || stall?.image;
+  return (
+    <div className="relative grid h-full place-items-center overflow-hidden p-6 text-center max-md:pb-64">
+      {image ? <AppImage src={image} alt="" fallbackSrc="/stalls/stall-placeholder.png" className="!absolute inset-0 h-full w-full !rounded-none scale-110 opacity-25 blur-xl" /> : null}
+      <div className="relative max-w-sm" role="status">
+        <p className="text-xl font-bold text-white">{status === "connecting" ? "Joining the live room…" : !stall ? "We can't reach this live room" : status === "live" ? "Video isn't available" : `${vendorName} isn't live right now`}</p>
+        {status === "connecting" ? null : <p className="mt-2 text-sm leading-6 text-white/80">{!stall ? "Check your connection and try again." : status === "live" ? customerSafeLiveError(error, "You can still chat and shop while we try to get the video back.") : "You can look through their products in the meantime."}</p>}
       </div>
+    </div>
+  );
+}
+
+function PriceLine({ product }: { product: Product }) {
+  const discounted = product.compareAtPrice > product.price;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2">
+      <span className="text-base font-bold text-foreground">{formatPrice(product.price)}</span>
+      {discounted ? <span className="text-xs text-muted-foreground line-through">{formatPrice(product.compareAtPrice)}</span> : null}
+      {productInStock(product) ? product.stock <= 5 ? <span className="text-xs font-semibold text-warning">Only {product.stock} left</span> : null : <span className="text-xs font-semibold text-destructive">Sold out</span>}
+    </p>
+  );
+}
+
+function PinnedProduct({ product, quantity, setQuantity, onAdd, onBuy, error }: { product: Product; quantity: number; setQuantity: (updater: (current: number) => number) => void; onAdd: () => void; onBuy: () => void; error: string }) {
+  const inStock = productInStock(product);
+  return (
+    <section aria-label="Pinned product">
+      <div className="flex gap-3">
+        <AppImage src={productImage(product)} alt="" className="h-16 w-16 shrink-0 !rounded-control bg-muted" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-gold">Showing now</p>
+          <h2 className="truncate text-sm font-bold text-foreground">{product.title}</h2>
+          <PriceLine product={product} />
+        </div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <div className="flex shrink-0 items-center rounded-control border border-border">
+          <button type="button" onClick={() => setQuantity((current) => Math.max(1, current - 1))} disabled={quantity <= 1} className="grid h-11 w-9 place-items-center disabled:text-muted-foreground" aria-label="Decrease quantity"><Minus className="h-4 w-4" aria-hidden /></button>
+          <span className="min-w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{quantity}</span>
+          <button type="button" onClick={() => setQuantity((current) => Math.min(Math.max(1, product.stock), current + 1))} disabled={quantity >= product.stock} className="grid h-11 w-9 place-items-center disabled:text-muted-foreground" aria-label="Increase quantity"><Plus className="h-4 w-4" aria-hidden /></button>
+        </div>
+        <button type="button" onClick={onAdd} disabled={!inStock} className={buttonStyles("secondary", "min-w-0 flex-1 !px-2")}>Add to cart</button>
+        <button type="button" onClick={onBuy} disabled={!inStock} className={buttonStyles("primary", "min-w-0 flex-1 !px-2")}>Buy now</button>
+      </div>
+      {error ? <p role="alert" className="mt-2 text-sm font-medium text-destructive">{error}</p> : null}
     </section>
   );
 }
 
-type LiveRoomSharedProps = {
-  stall: Stall | null;
-  vendorName: string;
-  stallName: string;
-  liveStatus: LiveViewStatus;
-  viewerCount: number;
-  liveStartedAt: string | null;
-  featured: Product | null;
-  relatedProducts: Product[];
-  productQueue: Product[];
-  productCatalog: Product[];
-  quantity: number;
-  setQuantity: QuantitySetter;
-  cartPulse: boolean;
-  livekitConnection: LiveKitConnection | null;
-  isJoining: boolean;
-  streamError: string;
-  messages: LiveChatMessage[];
-  message: string;
-  setMessage: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  canChat: boolean;
-  chatError: string;
-  isSendingMessage: boolean;
-  bargainState: BargainState | null;
-  offerDraft: number;
-  setOfferDraft: (value: number) => void;
-  onPlaceOffer: () => void;
-  bargainError: string;
-  onAddToCart: (product?: Product | null, itemQuantity?: number, shouldOpenCart?: boolean) => Promise<boolean>;
-  onBuyNow: (product?: Product | null) => Promise<void>;
-  onShowOrders: () => void;
-  onLeave: () => void;
-  onShare: () => void;
-  onOpenCart: () => void;
-  shareStatus: string;
-  dataError: string;
-  hasBargain: boolean;
-};
-
-function LiveVideoSurface({
-  livekitConnection,
-  isJoining,
-  streamError
-}: {
-  livekitConnection: LiveKitConnection | null;
-  isJoining: boolean;
-  streamError: string;
-}) {
+function LiveProductList({ featuredId, products, onAdd }: { featuredId?: string; products: Product[]; onAdd: (product: Product) => void }) {
+  if (!products.length) return <p className="py-10 text-center text-sm text-muted-foreground">This stall has no products yet.</p>;
   return (
-    <div className="absolute inset-0 bg-[#05040A]">
-      {livekitConnection?.mode === "real" ? (
-        <UserLiveKitViewer connection={livekitConnection} className="h-full w-full bg-slate-950" />
-      ) : (
-        <StreamStatusCard
-          title={isJoining ? "Joining live stream" : "Vendor stream unavailable"}
-          message={isJoining ? "Connecting to the live room..." : customerSafeLiveError(streamError, "Vendor is not live right now.")}
-        />
-      )}
-    </div>
-  );
-}
-
-function VideoScrims() {
-  return (
-    <>
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-black/82 via-black/34 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/90 via-black/48 to-transparent" />
-    </>
-  );
-}
-
-function TopLiveOverlay({
-  stall,
-  vendorName,
-  stallName,
-  liveStatus,
-  viewerCount,
-  liveStartedAt,
-  onLeave,
-  desktop = false
-}: {
-  stall: Stall | null;
-  vendorName: string;
-  stallName: string;
-  liveStatus: LiveViewStatus;
-  viewerCount: number;
-  liveStartedAt: string | null;
-  onLeave: () => void;
-  desktop?: boolean;
-}) {
-  return (
-    <header className={cn("absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 p-3 pt-[calc(0.85rem+env(safe-area-inset-top))]", desktop && "p-5")}>
-      <div className="flex min-w-0 items-center gap-3">
-        {stall?.vendorLogo ? (
-          <AppImage src={stall.vendorLogo} alt={`${vendorName} logo`} fallbackSrc="/avatars/default-avatar.png" className="h-11 w-11 shrink-0 rounded-full border border-white/30 bg-white/10" />
-        ) : (
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/30 bg-white/12 text-sm font-black text-white shadow-sm">
-            {initialsFor(vendorName)}
+    <ul className="divide-y divide-border">
+      {products.map((product) => (
+        <li key={product.id} className="flex items-center gap-3 py-3 first:pt-0">
+          <AppImage src={productImage(product)} alt="" className="h-16 w-16 shrink-0 !rounded-control bg-muted" />
+          <div className="min-w-0 flex-1">
+            {product.id === featuredId ? <p className="text-xs font-semibold text-gold">Showing now</p> : null}
+            <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-foreground">{product.title}</h3>
+            <PriceLine product={product} />
           </div>
-        )}
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="max-w-[13rem] truncate text-sm font-black text-white sm:max-w-sm sm:text-base">{vendorName}</h1>
-            <LiveStatusPill status={liveStatus} />
-          </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-white/76">
-            <span className="max-w-[11rem] truncate sm:max-w-sm">{stallName || stall?.category || "Live stall"}</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-black/28 px-2 py-1">
-              <Eye className="h-3.5 w-3.5" />
-              {compactCount(viewerCount)} watching
-            </span>
-            {liveStatus === "live" ? (
-              <LiveElapsedCounter startedAt={liveStartedAt} className="border-white/15 bg-black/24 px-2 py-1 text-[11px] text-white dark:border-white/15 dark:bg-black/24 dark:text-white" />
-            ) : null}
-          </div>
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onLeave}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/18 bg-black/36 text-white shadow-sm backdrop-blur-md transition hover:bg-black/56 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        aria-label="Leave live room"
-      >
-        {desktop ? <X className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
-      </button>
-    </header>
-  );
-}
-
-function LiveStatusPill({ status }: { status: LiveViewStatus }) {
-  const label = status === "connecting" ? "Connecting" : status === "live" ? "LIVE" : "Offline";
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em]",
-        status === "live" && "border-rose-300/40 bg-rose-500/88 text-white",
-        status === "connecting" && "border-amber-300/40 bg-amber-400/18 text-amber-100",
-        status === "offline" && "border-white/15 bg-white/10 text-white/78"
-      )}
-    >
-      <Radio className={cn("h-3.5 w-3.5", status === "live" && "animate-pulse")} />
-      {label}
-    </span>
-  );
-}
-
-function RecentChatOverlay({ messages, className }: { messages: LiveChatMessage[]; className?: string }) {
-  if (!messages.length) {
-    return null;
-  }
-
-  return (
-    <div className={cn("pointer-events-none absolute left-3 z-20 grid max-w-[88vw] gap-1.5 sm:left-5 sm:max-w-md", className)} aria-label="Recent live chat messages">
-      {messages.slice(-5).map((entry, index) => (
-        <motion.div
-          key={entry.id}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, delay: index * 0.03 }}
-          className="w-fit max-w-full rounded-full bg-black/42 px-3 py-1.5 text-xs font-semibold text-white shadow-[0_10px_28px_rgba(0,0,0,0.22)] backdrop-blur-md"
-        >
-          <span className="mr-1.5 font-black text-[#F4C879]">{entry.senderName}</span>
-          <span className="break-words text-white/92">{entry.message}</span>
-        </motion.div>
+          <button type="button" onClick={() => onAdd(product)} disabled={!productInStock(product)} className={buttonStyles("secondary", "shrink-0 !px-4")} aria-label={`Add ${product.title} to cart`}>Add</button>
+        </li>
       ))}
-    </div>
-  );
-}
-
-function MobilePinnedProductCard({
-  product,
-  quantity,
-  setQuantity,
-  cartPulse,
-  onAddToCart,
-  onBuyNow,
-  dataError
-}: {
-  product: Product | null;
-  quantity: number;
-  setQuantity: QuantitySetter;
-  cartPulse: boolean;
-  onAddToCart: () => void;
-  onBuyNow: () => void;
-  dataError: string;
-}) {
-  const discount = product ? productDiscount(product) : 0;
-  const inStock = productInStock(product);
-
-  return (
-    <aside className="absolute inset-x-3 bottom-[calc(6.7rem+env(safe-area-inset-bottom))] z-30 rounded-[24px] border border-white/14 bg-[#11131D]/88 p-3 text-white shadow-[0_22px_70px_rgba(0,0,0,0.46)] backdrop-blur-xl" aria-label="Pinned live product">
-      <div className="flex min-w-0 items-center gap-3">
-        <AppImage src={productImage(product)} alt={product?.title ?? "Pinned product"} fallbackSrc="/products/product-placeholder.png" className="h-16 w-16 shrink-0 rounded-[18px] bg-white/8" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#F4C879]">{product ? "Pinned product" : "No product pinned"}</p>
-          <h2 className="mt-1 line-clamp-1 text-sm font-black text-white">{product?.title ?? "Vendor has not pinned a product yet"}</h2>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-            <p className="text-base font-black text-[#FFB49F]">{product ? formatPrice(product.price) : "Unavailable"}</p>
-            {product && discount ? <p className="text-xs font-bold text-white/54 line-through">{formatPrice(product.compareAtPrice)}</p> : null}
-            {product && discount ? <span className="rounded-full bg-emerald-400/14 px-2 py-0.5 text-[10px] font-black text-emerald-200">{discount}% off</span> : null}
-            {product ? <span className="text-[11px] font-bold text-white/70">{inStock ? `${product.stock} in stock` : "Out of stock"}</span> : null}
-          </div>
-        </div>
-        <div className="hidden items-center rounded-full border border-white/10 bg-black/24 min-[430px]:flex">
-          <button type="button" onClick={() => setQuantity((current) => Math.max(1, current - 1))} className="grid h-11 w-11 place-items-center rounded-l-full text-white" aria-label="Decrease quantity">
-            <Minus className="h-4 w-4" />
-          </button>
-          <span className="min-w-5 text-center text-sm font-black">{quantity}</span>
-          <button type="button" onClick={() => setQuantity((current) => current + 1)} className="grid h-11 w-11 place-items-center rounded-r-full text-white" aria-label="Increase quantity">
-            <Plus className="h-4 w-4" />
-          </button>
-        </div>
-        <motion.button
-          animate={cartPulse ? { scale: [1, 1.05, 1] } : { scale: 1 }}
-          type="button"
-          onClick={onAddToCart}
-          disabled={!inStock}
-          className="min-h-11 shrink-0 rounded-full bg-[#EF6B4D] px-4 text-sm font-black text-white shadow-[0_14px_36px_rgba(239,107,77,0.34)] transition hover:bg-[#DB553B] disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          Add
-        </motion.button>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 min-[430px]:hidden">
-        <QuantityStepper quantity={quantity} setQuantity={setQuantity} tone="dark" />
-        <button type="button" onClick={onBuyNow} disabled={!inStock} className="min-h-11 rounded-full border border-white/12 bg-white/10 px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
-          Buy now
-        </button>
-      </div>
-      {dataError ? <p className="mt-2 rounded-2xl bg-red-500/16 px-3 py-2 text-xs font-bold text-red-100">{customerSafeLiveError(dataError, "We could not load live products. Please try again.")}</p> : null}
-    </aside>
-  );
-}
-
-function MobileActionDock({
-  message,
-  setMessage,
-  onSubmit,
-  canChat,
-  chatError,
-  isSendingMessage,
-  productCount,
-  hasBargain,
-  onOpenProducts,
-  onOpenBargain,
-  onOpenChat,
-  onShare,
-  onOpenCart,
-  shareStatus
-}: {
-  message: string;
-  setMessage: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  canChat: boolean;
-  chatError: string;
-  isSendingMessage: boolean;
-  productCount: number;
-  hasBargain: boolean;
-  onOpenProducts: () => void;
-  onOpenBargain: () => void;
-  onOpenChat: () => void;
-  onShare: () => void;
-  onOpenCart: () => void;
-  shareStatus: string;
-}) {
-  return (
-    <footer className="absolute inset-x-0 bottom-0 z-40 border-t border-white/10 bg-black/42 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-white backdrop-blur-xl" aria-label="Live shopping actions">
-      <form onSubmit={onSubmit} className="flex items-center gap-2">
-        <label className="sr-only" htmlFor="mobile-live-comment">Send a live comment</label>
-        <input
-          id="mobile-live-comment"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          disabled={!canChat || isSendingMessage}
-          placeholder={canChat ? "Comment..." : "Login to chat"}
-          className="min-h-11 min-w-0 flex-1 rounded-full border border-white/14 bg-white/12 px-4 text-sm font-semibold text-white outline-none placeholder:text-white/58 focus:border-[#F4C879] disabled:cursor-not-allowed disabled:opacity-65"
-        />
-        <button type="submit" disabled={!canChat || isSendingMessage} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-[#11131D] disabled:cursor-not-allowed disabled:opacity-55" aria-label="Send comment">
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
-      <div className="mt-2 grid grid-cols-4 gap-2">
-        <DockButton icon={MessageCircleMore} label="Chat" onClick={onOpenChat} />
-        <DockButton icon={ShoppingBag} label={`Products ${productCount}`} onClick={onOpenProducts} />
-        {hasBargain ? <DockButton icon={Gavel} label="Offer" onClick={onOpenBargain} /> : <DockButton icon={Share2} label="Share" onClick={onShare} />}
-        <DockButton icon={ShoppingCart} label="Cart" onClick={onOpenCart} />
-      </div>
-      {hasBargain ? (
-        <button type="button" onClick={onShare} className="mt-2 inline-flex min-h-8 items-center gap-2 rounded-full px-2 text-xs font-bold text-white/76" aria-label="Share live room">
-          <Share2 className="h-3.5 w-3.5" />
-          Share live
-        </button>
-      ) : null}
-      {shareStatus ? <p className="mt-1 text-xs font-bold text-[#F4C879]">{shareStatus}</p> : null}
-      {chatError ? <p className="mt-1 text-xs font-bold text-red-100">{chatError}</p> : null}
-    </footer>
-  );
-}
-
-function DockButton({ icon: Icon, label, onClick }: { icon: typeof ShoppingBag; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/10 px-2 text-[10px] font-black text-white transition hover:bg-white/16 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-    >
-      <Icon className="h-4 w-4" />
-      <span className="max-w-full truncate">{label}</span>
-    </button>
+    </ul>
   );
 }
 
 function LiveBottomSheet({
   open,
   title,
-  description,
   onClose,
   children
 }: {
   open: boolean;
   title: string;
-  description: string;
   onClose: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<Element | null>(null);
@@ -1125,7 +627,7 @@ function LiveBottomSheet({
           <motion.button
             type="button"
             aria-label="Close sheet"
-            className="absolute inset-0 bg-black/24"
+            className="absolute inset-0 bg-black/55"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1137,299 +639,23 @@ function LiveBottomSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="live-sheet-title"
-            aria-describedby="live-sheet-description"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 260, damping: 30 }}
-            className="absolute inset-x-0 bottom-0 max-h-[72dvh] overflow-hidden rounded-t-[28px] border border-white/10 bg-[#11131D] text-white shadow-[0_-24px_80px_rgba(0,0,0,0.42)] outline-none"
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col rounded-t-card border border-border bg-card text-foreground shadow-strong outline-none"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 p-4">
-              <div>
-                <p id="live-sheet-title" className="text-lg font-black tracking-[-0.03em] text-white">{title}</p>
-                <p id="live-sheet-description" className="mt-1 text-xs font-semibold text-slate-400">{description}</p>
-              </div>
-              <button type="button" onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/10 bg-white/8 text-white" aria-label={`Close ${title}`}>
-                <X className="h-5 w-5" />
+            <div className="flex items-center justify-between border-b border-border py-2 pl-4 pr-2">
+              <h2 id="live-sheet-title" className="text-lg font-bold">{title}</h2>
+              <button type="button" onClick={onClose} className="app-icon-button" aria-label={`Close ${title}`}>
+                <X className="h-5 w-5" aria-hidden />
               </button>
             </div>
-            <div className="max-h-[calc(72dvh-86px)] overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-              {children}
-            </div>
+            <div className="min-h-0 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
           </motion.div>
         </div>
       ) : null}
     </AnimatePresence>
-  );
-}
-
-function ProductSheetContent({
-  featured,
-  products,
-  onAddToCart,
-  onBuyNow,
-  desktop = false
-}: {
-  featured: Product | null;
-  products: Product[];
-  onAddToCart: (product?: Product | null, itemQuantity?: number, shouldOpenCart?: boolean) => Promise<boolean>;
-  onBuyNow: (product?: Product | null) => Promise<void>;
-  desktop?: boolean;
-}) {
-  if (!products.length) {
-    return (
-      <div className="rounded-[24px] border border-dashed border-white/14 bg-white/6 p-6 text-center text-sm font-semibold text-slate-300">
-        Products will appear here when this stall has active catalogue items.
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn("grid gap-3", desktop ? "grid-cols-1" : "grid-cols-1")}>
-      {products.map((product) => (
-        <LiveProductListCard
-          key={product.id}
-          product={product}
-          active={product.id === featured?.id}
-          onAddToCart={() => void onAddToCart(product)}
-          onBuyNow={() => void onBuyNow(product)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function LiveProductListCard({
-  product,
-  active,
-  onAddToCart,
-  onBuyNow
-}: {
-  product: Product;
-  active: boolean;
-  onAddToCart: () => void;
-  onBuyNow: () => void;
-}) {
-  const discount = productDiscount(product);
-  const inStock = productInStock(product);
-
-  return (
-    <article className={cn("overflow-hidden rounded-[22px] border bg-white/[0.06] text-white", active ? "border-[#F4C879]/70" : "border-white/10")}>
-      <div className="flex gap-3 p-3">
-        <AppImage src={productImage(product)} alt={product.title} fallbackSrc="/products/product-placeholder.png" className="h-24 w-24 shrink-0 rounded-[18px] bg-white/8" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {active ? <span className="rounded-full bg-[#F4C879] px-2 py-0.5 text-[10px] font-black uppercase text-[#201807]">Pinned</span> : null}
-            <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-black uppercase", inStock ? "bg-emerald-400/14 text-emerald-200" : "bg-red-400/14 text-red-100")}>
-              {inStock ? `${product.stock} stock` : "Out of stock"}
-            </span>
-          </div>
-          <h3 className="mt-2 line-clamp-2 text-sm font-black text-white">{product.title}</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <p className="text-base font-black text-[#FFB49F]">{formatPrice(product.price)}</p>
-            {discount ? <p className="text-xs font-semibold text-white/48 line-through">{formatPrice(product.compareAtPrice)}</p> : null}
-            {discount ? <span className="text-xs font-black text-emerald-200">{discount}% off</span> : null}
-          </div>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2 border-t border-white/10 p-3">
-        <button type="button" onClick={onAddToCart} disabled={!inStock} className="min-h-11 rounded-full border border-white/12 bg-white/8 px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
-          Add cart
-        </button>
-        <button type="button" onClick={onBuyNow} disabled={!inStock} className="min-h-11 rounded-full bg-[#EF6B4D] px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
-          Buy now
-        </button>
-      </div>
-    </article>
-  );
-}
-
-function ChatSheetContent({
-  messages,
-  message,
-  setMessage,
-  onSubmit,
-  canChat,
-  chatError,
-  isSendingMessage,
-  desktop = false
-}: {
-  messages: LiveChatMessage[];
-  message: string;
-  setMessage: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  canChat: boolean;
-  chatError: string;
-  isSendingMessage: boolean;
-  desktop?: boolean;
-}) {
-  return (
-    <div className={cn("flex min-h-0 flex-col", desktop ? "h-full" : "min-h-[48dvh]")}>
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        {messages.length ? (
-          <div className="grid gap-2">
-            {messages.map((entry) => (
-              <ChatMessageBubble key={entry.id} entry={entry} />
-            ))}
-          </div>
-        ) : (
-          <div className="grid min-h-40 place-items-center rounded-[24px] border border-dashed border-white/14 bg-white/6 p-5 text-center text-sm font-semibold text-slate-300">
-            Live messages will appear here.
-          </div>
-        )}
-      </div>
-      <form onSubmit={onSubmit} className="mt-4 flex gap-2 border-t border-white/10 pt-3">
-        <label className="sr-only" htmlFor={desktop ? "desktop-live-chat" : "sheet-live-chat"}>Send a live chat message</label>
-        <input
-          id={desktop ? "desktop-live-chat" : "sheet-live-chat"}
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          disabled={!canChat || isSendingMessage}
-          placeholder={canChat ? "Send a message" : "Login as customer to chat"}
-          className="min-h-12 min-w-0 flex-1 rounded-full border border-white/10 bg-white/8 px-4 text-sm font-semibold text-white outline-none placeholder:text-slate-500 focus:border-[#F4C879] disabled:cursor-not-allowed disabled:opacity-60"
-        />
-        <button type="submit" disabled={!canChat || isSendingMessage} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white text-[#11131D] disabled:cursor-not-allowed disabled:opacity-55" aria-label="Send chat message">
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
-      {chatError ? <p className="mt-2 rounded-2xl bg-red-500/12 px-3 py-2 text-xs font-bold text-red-100">{chatError}</p> : null}
-    </div>
-  );
-}
-
-function ChatMessageBubble({ entry }: { entry: LiveChatMessage }) {
-  const isVendor = entry.senderRole === "vendor";
-  const timeLabel = new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  return (
-    <div className={cn("rounded-[20px] border px-3 py-2 text-sm leading-5", isVendor ? "border-[#F4C879]/30 bg-[#F4C879]/12" : "border-white/10 bg-white/7")}>
-      <div className="mb-1 flex min-w-0 items-center justify-between gap-3">
-        <p className={cn("truncate font-black", isVendor ? "text-[#F4C879]" : "text-white")}>{entry.senderName}</p>
-        <span className="shrink-0 text-[10px] font-bold text-slate-500">{timeLabel}</span>
-      </div>
-      <p className="break-words text-slate-100">{entry.message}</p>
-    </div>
-  );
-}
-
-function DesktopPinnedProductOverlay({
-  product,
-  onAddToCart,
-  onBuyNow,
-  cartPulse,
-  dataError
-}: {
-  product: Product | null;
-  onAddToCart: () => void;
-  onBuyNow: () => void;
-  cartPulse: boolean;
-  dataError: string;
-}) {
-  const inStock = productInStock(product);
-  const discount = product ? productDiscount(product) : 0;
-
-  return (
-    <aside className="absolute bottom-6 right-6 z-20 w-[min(25rem,38vw)] rounded-[24px] border border-white/14 bg-[#11131D]/88 p-4 text-white shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-xl" aria-label="Pinned product">
-      <div className="flex min-w-0 gap-3">
-        <AppImage src={productImage(product)} alt={product?.title ?? "Pinned product"} fallbackSrc="/products/product-placeholder.png" className="h-20 w-20 shrink-0 rounded-[18px] bg-white/8" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#F4C879]">{product ? "Now pinned" : "No product pinned"}</p>
-          <h2 className="mt-1 line-clamp-2 text-base font-black">{product?.title ?? "Vendor has not pinned a product yet"}</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <p className="text-lg font-black text-[#FFB49F]">{product ? formatPrice(product.price) : "Unavailable"}</p>
-            {product && discount ? <p className="text-xs font-semibold text-white/48 line-through">{formatPrice(product.compareAtPrice)}</p> : null}
-            {discount ? <span className="text-xs font-black text-emerald-200">{discount}% off</span> : null}
-          </div>
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <motion.button
-          animate={cartPulse ? { scale: [1, 1.04, 1] } : { scale: 1 }}
-          type="button"
-          onClick={onAddToCart}
-          disabled={!inStock}
-          className="min-h-11 rounded-full border border-white/12 bg-white/8 px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          Add cart
-        </motion.button>
-        <button type="button" onClick={onBuyNow} disabled={!inStock} className="min-h-11 rounded-full bg-[#EF6B4D] px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
-          Buy now
-        </button>
-      </div>
-      {dataError ? <p className="mt-2 rounded-2xl bg-red-500/14 px-3 py-2 text-xs font-bold text-red-100">{customerSafeLiveError(dataError, "We could not load live products. Please try again.")}</p> : null}
-    </aside>
-  );
-}
-
-function RailCheckoutBar({
-  product,
-  quantity,
-  setQuantity,
-  onAddToCart,
-  onBuyNow,
-  onShowOrders,
-  cartPulse
-}: {
-  product: Product | null;
-  quantity: number;
-  setQuantity: QuantitySetter;
-  onAddToCart: () => void;
-  onBuyNow: () => void;
-  onShowOrders: () => void;
-  cartPulse: boolean;
-}) {
-  const inStock = productInStock(product);
-
-  return (
-    <div className="shrink-0 border-t border-white/10 bg-[#0B0D14] p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#F4C879]">Active product</p>
-          <p className="mt-1 line-clamp-1 text-sm font-black text-white">{product?.title ?? "No pinned product"}</p>
-        </div>
-        <QuantityStepper quantity={quantity} setQuantity={setQuantity} tone="dark" />
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <motion.button
-          animate={cartPulse ? { scale: [1, 1.04, 1] } : { scale: 1 }}
-          type="button"
-          onClick={onAddToCart}
-          disabled={!inStock}
-          className="min-h-11 rounded-full border border-white/12 bg-white/8 px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          Add cart
-        </motion.button>
-        <button type="button" onClick={onBuyNow} disabled={!inStock} className="min-h-11 rounded-full bg-[#EF6B4D] px-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
-          Buy now
-        </button>
-      </div>
-      <button type="button" onClick={onShowOrders} className="mt-2 min-h-10 w-full rounded-full text-xs font-black text-slate-300 hover:bg-white/8">
-        View orders
-      </button>
-    </div>
-  );
-}
-
-function QuantityStepper({
-  quantity,
-  setQuantity,
-  tone = "light"
-}: {
-  quantity: number;
-  setQuantity: QuantitySetter;
-  tone?: "light" | "dark";
-}) {
-  const dark = tone === "dark";
-  return (
-    <div className={cn("flex shrink-0 items-center rounded-full border", dark ? "border-white/10 bg-black/24 text-white" : "border-[color:var(--border)] bg-[var(--surface)] text-[var(--text)]")}>
-      <button type="button" onClick={() => setQuantity((current) => Math.max(1, current - 1))} className="grid h-11 w-11 place-items-center rounded-l-full" aria-label="Decrease quantity">
-        <Minus className="h-4 w-4" />
-      </button>
-      <span className="min-w-6 text-center text-sm font-black">{quantity}</span>
-      <button type="button" onClick={() => setQuantity((current) => current + 1)} className="grid h-11 w-11 place-items-center rounded-r-full" aria-label="Increase quantity">
-        <Plus className="h-4 w-4" />
-      </button>
-    </div>
   );
 }
 
@@ -1440,7 +666,7 @@ function CustomerBargainPanel({
   onPlaceOffer,
   onAddToCart,
   error,
-  tone = "light"
+  loginHref
 }: {
   bargainState: BargainState | null;
   offerDraft: number;
@@ -1448,7 +674,7 @@ function CustomerBargainPanel({
   onPlaceOffer: () => void;
   onAddToCart: () => void;
   error: string;
-  tone?: "light" | "dark";
+  loginHref?: string;
 }) {
   const session = bargainState?.session;
   const deal = bargainState?.myDeal;
@@ -1456,118 +682,51 @@ function CustomerBargainPanel({
   const minOffer = session?.minVisibleOffer ?? 0;
   const maxOffer = session?.sellingPrice ?? 0;
   const livePrice = session?.acceptedPrice ?? session?.sellingPrice ?? 0;
-  const currentOfferPrice = session?.acceptedPrice ?? bargainState?.currentHighestOffer ?? null;
   const displayOffer = offerDraft || maxOffer || minOffer;
   const agreedSavings = deal ? Math.max(0, deal.sellingPrice - deal.agreedPrice) : 0;
   const agreedSavingsPercent = deal && deal.sellingPrice > 0 ? Math.round((agreedSavings / deal.sellingPrice) * 100) : 0;
-  const isDark = tone === "dark";
 
   if (!session) {
-    return (
-      <div className={cn("rounded-[24px] border p-4", isDark ? "border-white/10 bg-white/[0.06] text-white" : "border-[color:var(--border)] bg-[var(--card)] text-[var(--text)]")}>
-        <div className="flex items-center gap-2">
-          <Gavel className="h-4 w-4 text-[#F4C879]" />
-          <p className="text-sm font-black">Live offer</p>
-        </div>
-        <p className={cn("mt-2 text-sm", isDark ? "text-slate-400" : "text-[var(--muted)]")}>Vendor has not opened bargaining for this live room yet.</p>
-      </div>
-    );
+    return <p className="py-8 text-center text-sm leading-6 text-muted-foreground">The vendor isn&apos;t taking offers yet. Ask in the chat, and the offer form opens here when they do.</p>;
   }
 
   return (
-    <div className={cn("rounded-[24px] border p-4", isDark ? "border-white/10 bg-white/[0.06] text-white" : "border-[color:var(--border)] bg-[var(--card)] text-[var(--text)]")}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-[#F4C879]">Live offer</p>
-          <h3 className="mt-1 text-lg font-black">Current offer: {currentOfferPrice ? formatPrice(currentOfferPrice) : "No offers yet"}</h3>
-        </div>
-        <span className="rounded-full bg-emerald-500/12 px-3 py-1 text-xs font-black text-emerald-200">Open</span>
-      </div>
-
-      <div className={cn("mt-3 grid gap-2 rounded-[18px] p-3 text-sm", isDark ? "bg-black/24 text-slate-300" : "bg-[var(--surface-strong)] text-[var(--muted)]")}>
-        <div className="flex justify-between gap-3">
-          <span>Live price</span>
-          <strong className={isDark ? "text-white" : "text-[var(--text)]"}>{formatPrice(livePrice)}</strong>
-        </div>
-        {session.counterPrice ? (
-          <div className="flex justify-between gap-3 text-[#FFB49F]">
-            <span>Vendor counter</span>
-            <strong>{formatPrice(session.counterPrice)}</strong>
-          </div>
-        ) : null}
-        {deal ? (
-          <>
-            <div className="flex justify-between gap-3 text-emerald-300">
-              <span>Your agreed price</span>
-              <strong>{formatPrice(deal.agreedPrice)}</strong>
-            </div>
-            <div className="flex justify-between gap-3 text-[#F4C879]">
-              <span>You save</span>
-              <strong>{formatPrice(agreedSavings)}{agreedSavingsPercent ? ` (${agreedSavingsPercent}% off)` : ""}</strong>
-            </div>
-          </>
-        ) : null}
-      </div>
+    <div>
+      <dl className="grid gap-2 text-sm">
+        {livePrice ? <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Live price</dt><dd className="font-bold">{formatPrice(livePrice)}</dd></div> : null}
+        {bargainState?.currentHighestOffer ? <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Highest offer so far</dt><dd className="font-bold">{formatPrice(bargainState.currentHighestOffer)}</dd></div> : null}
+        {session.counterPrice ? <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Vendor&apos;s price for you</dt><dd className="font-bold text-gold">{formatPrice(session.counterPrice)}</dd></div> : null}
+      </dl>
 
       {deal ? (
-        <button type="button" onClick={onAddToCart} className={buttonStyles("primary", "mt-3 w-full justify-center px-5 py-3")}>
-          Add agreed deal to cart
-        </button>
+        <>
+          <Notice tone="success" className="mt-4">The vendor agreed to {formatPrice(deal.agreedPrice)}. You save {formatPrice(agreedSavings)}{agreedSavingsPercent ? ` (${agreedSavingsPercent}%)` : ""}.</Notice>
+          <button type="button" onClick={onAddToCart} className={buttonStyles("primary", "mt-3 w-full")}>Add to cart at this price</button>
+        </>
+      ) : loginHref ? (
+        <Link href={loginHref} className={buttonStyles("primary", "mt-4 w-full")}>Log in to make an offer</Link>
       ) : (
         <>
-          <label className="mt-4 block text-xs font-black uppercase tracking-[0.14em] text-[#F4C879]" htmlFor="live-offer-price">
-            Your offer price
-          </label>
-          <div className="mt-2 grid grid-cols-[auto_1fr_auto] gap-2">
-            <button type="button" onClick={() => setOfferDraft(Math.max(minOffer, displayOffer - step))} className="min-h-11 rounded-2xl border border-white/10 px-4 font-black">-{formatPrice(step)}</button>
-            <input
-              id="live-offer-price"
-              value={displayOffer || ""}
-              onChange={(event) => setOfferDraft(Number(event.target.value || 0))}
-              inputMode="numeric"
-              className={cn("min-h-11 min-w-0 rounded-2xl border px-3 text-center text-lg font-black outline-none focus:border-[#F4C879]", isDark ? "border-white/10 bg-black/24 text-white" : "border-[color:var(--border)] bg-white text-[var(--text)]")}
-              aria-describedby="live-offer-range"
-            />
-            <button type="button" onClick={() => setOfferDraft(Math.min(maxOffer, displayOffer + step))} className="min-h-11 rounded-2xl border border-white/10 px-4 font-black">+{formatPrice(step)}</button>
+          <label className="mt-5 block text-sm font-semibold" htmlFor="live-offer-price">Your offer</label>
+          <div className="mt-1.5 grid grid-cols-[auto_1fr_auto] gap-2">
+            <button type="button" onClick={() => setOfferDraft(Math.max(minOffer, displayOffer - step))} className={buttonStyles("secondary", "!px-3")} aria-label={`Lower by ${formatPrice(step)}`}>−{formatPrice(step)}</button>
+            <input id="live-offer-price" value={displayOffer || ""} onChange={(event) => setOfferDraft(Number(event.target.value.replace(/\D/g, "")))} inputMode="numeric" className="app-input min-h-11 min-w-0 px-2 text-center text-lg font-bold" aria-describedby="live-offer-range" />
+            <button type="button" onClick={() => setOfferDraft(Math.min(maxOffer, displayOffer + step))} className={buttonStyles("secondary", "!px-3")} aria-label={`Raise by ${formatPrice(step)}`}>+{formatPrice(step)}</button>
           </div>
-          <p id="live-offer-range" className={cn("mt-2 text-xs font-bold", isDark ? "text-slate-400" : "text-[var(--muted)]")}>
-            Allowed range: {formatPrice(minOffer)} to {formatPrice(maxOffer)}
-          </p>
-          <button type="button" onClick={onPlaceOffer} className="mt-3 min-h-12 w-full rounded-full bg-[#EF6B4D] px-5 text-sm font-black text-white shadow-[0_14px_36px_rgba(239,107,77,0.28)]">
-            Make offer
-          </button>
+          <p id="live-offer-range" className="mt-1.5 text-sm text-muted-foreground">Between {formatPrice(minOffer)} and {formatPrice(maxOffer)}</p>
+          <button type="button" onClick={onPlaceOffer} className={buttonStyles("primary", "mt-4 w-full")}>Send offer</button>
         </>
       )}
 
-      {bargainState.offerGroups.length ? (
-        <div className="mt-3 grid gap-2">
-          {bargainState.offerGroups.slice(0, 4).map((group) => (
-            <div key={group.offerPrice} className={cn("flex justify-between rounded-2xl px-3 py-2 text-xs font-bold", isDark ? "bg-black/24 text-slate-300" : "bg-[var(--surface-strong)] text-[var(--muted)]")}>
-              <span>{formatPrice(group.offerPrice)}</span>
-              <span>{group.customers} customer{group.customers === 1 ? "" : "s"}</span>
-            </div>
-          ))}
+      {bargainState?.offerGroups.length ? (
+        <div className="mt-5 border-t border-border pt-4">
+          <h3 className="text-sm font-semibold">Other offers</h3>
+          <ul className="mt-2 grid gap-1.5 text-sm text-muted-foreground">
+            {bargainState.offerGroups.slice(0, 4).map((group) => <li key={group.offerPrice} className="flex justify-between"><span>{formatPrice(group.offerPrice)}</span><span>{group.customers} {group.customers === 1 ? "person" : "people"}</span></li>)}
+          </ul>
         </div>
       ) : null}
-      {error ? <p className="mt-3 rounded-2xl bg-red-500/12 px-3 py-2 text-xs font-bold text-red-100">{error}</p> : null}
-    </div>
-  );
-}
-
-function StreamStatusCard({ title, message }: { title: string; message: string }) {
-  return (
-    <div className="flex h-full min-h-[100dvh] w-full items-center justify-center bg-[#080911] p-8 text-center text-white">
-      <div className="max-w-md">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-white/10 bg-white/8">
-          <Store className="h-7 w-7 text-[#F4C879]" />
-        </div>
-        <h3 className="mt-5 text-2xl font-black tracking-[-0.04em] text-white">{title}</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-300">{message}</p>
-        <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/8 px-4 py-2 text-xs font-black text-slate-200">
-          <Package className="h-4 w-4" />
-          Live shopping room
-        </div>
-      </div>
+      {error ? <Notice tone="error" className="mt-3">{error}</Notice> : null}
     </div>
   );
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { CalendarClock, XCircle } from "lucide-react";
-import { RoleShell } from "@/components/layout/role-shell";
+import { CalendarClock } from "lucide-react";
+import { RoleShell, WorkspacePage } from "@/components/layout/role-shell";
+import { AppEmptyState, AppLoadingState, AppStatusPill } from "@/components/ui/app-primitives";
+import { buttonStyles } from "@/components/ui/button";
+import { ActionMessage, Field, fieldClass } from "@/components/ui/workspace";
 import { ImageCropUpload } from "@/components/uploads/image-crop-upload";
 import {
   cancelVendorLiveSlot,
@@ -14,6 +16,7 @@ import {
   submitVendorLiveSlotPaymentProof
 } from "@/lib/api";
 import type { Exhibition, LiveSlot, Stall } from "@/lib/types";
+import { formatDate } from "@/lib/format";
 import { formatPrice } from "@/lib/utils";
 
 export default function VendorLiveSlotsPage() {
@@ -76,10 +79,10 @@ export default function VendorLiveSlotsPage() {
         slotType: form.slotType as "subscription" | "exhibition" | "paid_extra" | "admin_assigned",
         exhibitionId: form.exhibitionId || undefined,
         stallId: stall?.id,
-        price: Number(form.price || 0)
+        price: form.slotType === "paid_extra" ? Number(form.price || 0) : 0
       });
       setForm((current) => ({ ...current, title: "", startTime: "", endTime: "", price: "0" }));
-      setMessage("Live slot requested. Admin approval is required before it can be used.");
+      setMessage("Slot requested. We'll confirm it soon.");
       await load();
     } catch (errorValue) {
       setError(errorValue instanceof Error ? errorValue.message : "Could not request live slot.");
@@ -100,7 +103,7 @@ export default function VendorLiveSlotsPage() {
       await submitVendorLiveSlotPaymentProof(selectedSlotId, { paymentProofUrl: proofUrl, paymentReference: reference.trim() || undefined });
       setProofUrl("");
       setReference("");
-      setMessage("Live slot payment proof submitted for admin review.");
+      setMessage("Proof sent. We'll check it soon.");
       await load();
     } catch (errorValue) {
       setError(errorValue instanceof Error ? errorValue.message : "Could not submit proof.");
@@ -115,7 +118,7 @@ export default function VendorLiveSlotsPage() {
     setError("");
     try {
       await cancelVendorLiveSlot(slotId);
-      setMessage("Live slot cancelled.");
+      setMessage("Slot cancelled.");
       await load();
     } catch (errorValue) {
       setError(errorValue instanceof Error ? errorValue.message : "Could not cancel live slot.");
@@ -127,129 +130,77 @@ export default function VendorLiveSlotsPage() {
   const proofSlots = slots.filter((item) => item.status === "requested" && item.paymentStatus !== "not_required");
 
   return (
-    <RoleShell role="vendor" title="Live Slots">
-      <section className="p-4 sm:p-6 xl:p-8">
-        <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-          <aside className="h-fit rounded-[32px] border border-border bg-card p-5 text-card-foreground shadow-soft">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">Book live time</p>
-            <h1 className="mt-2 text-3xl font-black tracking-[-0.05em] text-foreground">Request a live slot</h1>
-            <p className="mt-2 text-sm font-semibold leading-6 text-muted-foreground">
-              You can go live only during an approved slot when live slot enforcement is enabled.
-            </p>
-            {message ? <Notice tone="success">{message}</Notice> : null}
-            {error ? <Notice tone="danger">{error}</Notice> : null}
-            <div className="mt-5 grid gap-4">
-              <label className="grid gap-2">
-                <span className="text-sm font-black text-foreground">Title</span>
-                <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-semibold text-foreground" placeholder="Weekend collection live" />
-              </label>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="grid gap-2">
-                  <span className="text-sm font-black text-foreground">Start</span>
-                  <input type="datetime-local" value={form.startTime} onChange={(event) => setForm({ ...form, startTime: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-semibold text-foreground" />
-                </label>
-                <label className="grid gap-2">
-                  <span className="text-sm font-black text-foreground">End</span>
-                  <input type="datetime-local" value={form.endTime} onChange={(event) => setForm({ ...form, endTime: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-semibold text-foreground" />
-                </label>
-              </div>
-              <label className="grid gap-2">
-                <span className="text-sm font-black text-foreground">Slot type</span>
-                <select value={form.slotType} onChange={(event) => setForm({ ...form, slotType: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-black text-foreground">
-                  <option value="subscription">Subscription</option>
-                  <option value="exhibition">Exhibition</option>
-                  <option value="paid_extra">Paid extra</option>
-                </select>
-              </label>
-              <label className="grid gap-2">
-                <span className="text-sm font-black text-foreground">Linked exhibition</span>
-                <select value={form.exhibitionId} onChange={(event) => setForm({ ...form, exhibitionId: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-black text-foreground">
-                  <option value="">No exhibition link</option>
-                  {exhibitions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-2">
-                <span className="text-sm font-black text-foreground">Slot price</span>
-                <input type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-semibold text-foreground" />
-              </label>
-              <button type="button" onClick={createSlot} disabled={isSubmitting === "request"} className="min-h-12 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-primary-foreground disabled:opacity-60">
-                {isSubmitting === "request" ? "Requesting..." : "Request live slot"}
-              </button>
-            </div>
-          </aside>
-          <div className="grid gap-6">
-            <div className="rounded-[32px] border border-border bg-card p-5 text-card-foreground shadow-soft">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">Your slots</p>
-                  <h2 className="mt-2 text-3xl font-black tracking-[-0.05em] text-foreground">Live schedule requests</h2>
-                </div>
-                <Link href="/vendor/live" className="rounded-2xl border border-border bg-secondary px-4 py-3 text-sm font-black text-secondary-foreground">Live console</Link>
-              </div>
-              {isLoading ? <div className="mt-6 h-72 animate-pulse rounded-[28px] bg-muted" /> : null}
-              {!isLoading && !slots.length ? <p className="mt-6 rounded-2xl border border-border bg-background p-5 text-sm font-semibold text-muted-foreground">No live slot requests yet.</p> : null}
-              <div className="mt-6 grid gap-4">
+    <RoleShell role="vendor">
+      <WorkspacePage title="Live slots" description="Book a time to go live. We confirm each slot before you can use it.">
+        <ActionMessage message={message} error={error} />
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section aria-label="Your slots" className="min-w-0">
+            {isLoading ? (
+              <AppLoadingState rows={3} />
+            ) : slots.length ? (
+              <ul className="app-card divide-y divide-border px-4 sm:px-5">
                 {slots.map((slot) => (
-                  <article key={slot.id} className="rounded-[26px] border border-border bg-background p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge label={slot.status} tone={slot.status === "approved" ? "success" : slot.status === "rejected" ? "danger" : "warning"} />
-                          <Badge label={slot.paymentStatus} />
-                          <Badge label={slot.slotType} />
-                        </div>
-                        <h3 className="mt-3 text-xl font-black text-foreground">{slot.title || slot.stallName || "Live slot"}</h3>
-                        <p className="mt-1 text-sm font-semibold text-muted-foreground">{formatDate(slot.startTime)} - {formatDate(slot.endTime)}</p>
-                        <p className="mt-1 text-sm font-bold text-primary">{formatPrice(slot.price)}</p>
-                        {slot.rejectionReason ? <p className="mt-2 text-sm font-bold text-destructive">{slot.rejectionReason}</p> : null}
-                      </div>
-                      {["requested", "rejected"].includes(slot.status) ? (
-                        <button type="button" onClick={() => cancelSlot(slot.id)} disabled={isSubmitting === slot.id} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl border border-destructive bg-destructive/10 px-4 py-2 text-sm font-black text-destructive disabled:opacity-60">
-                          <XCircle className="h-4 w-4" />
-                          Cancel
-                        </button>
-                      ) : null}
+                  <li key={slot.id} className="flex flex-wrap items-center gap-3 py-4">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="font-semibold">{slot.title || slot.stallName || "Live slot"}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{formatDate(slot.startTime, true)} to {formatDate(slot.endTime, true)}</p>
+                      {slot.price ? <p className="mt-0.5 text-sm">{formatPrice(slot.price)} · {slot.paymentStatus.replaceAll("_", " ")}</p> : null}
+                      {slot.rejectionReason ? <p className="mt-1 text-sm font-medium text-destructive">{slot.rejectionReason}</p> : null}
                     </div>
-                  </article>
+                    <AppStatusPill status={slot.status} />
+                    {["requested", "rejected"].includes(slot.status) ? <button type="button" onClick={() => void cancelSlot(slot.id)} disabled={isSubmitting === slot.id} className={buttonStyles("ghost", "!px-3")} aria-label={`Cancel ${slot.title || "slot"}`}>Cancel</button> : null}
+                  </li>
                 ))}
+              </ul>
+            ) : error ? null : (
+              <AppEmptyState icon={CalendarClock} title="No live slots yet" description="Ask for your first one with the form." />
+            )}
+          </section>
+
+          <div className="grid gap-5">
+            <form onSubmit={(event) => { event.preventDefault(); void createSlot(); }} className="app-card p-5">
+              <h2 className="mb-4 text-lg font-bold">Request a slot</h2>
+              <div className="grid gap-4">
+                <Field label="Title"><input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Festive saree preview" className={fieldClass} /></Field>
+                <Field label="Starts"><input type="datetime-local" value={form.startTime} onChange={(event) => setForm({ ...form, startTime: event.target.value })} className={fieldClass} /></Field>
+                <Field label="Ends"><input type="datetime-local" value={form.endTime} onChange={(event) => setForm({ ...form, endTime: event.target.value })} className={fieldClass} /></Field>
+                <Field label="Paid for by">
+                  <select value={form.slotType} onChange={(event) => setForm({ ...form, slotType: event.target.value })} className={fieldClass}>
+                    <option value="subscription">My plan</option>
+                    <option value="exhibition">An exhibition</option>
+                    <option value="paid_extra">A one-off payment</option>
+                  </select>
+                </Field>
+                <Field label="Exhibition">
+                  <select value={form.exhibitionId} onChange={(event) => setForm({ ...form, exhibitionId: event.target.value })} className={fieldClass}>
+                    <option value="">None</option>
+                    {exhibitions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                  </select>
+                </Field>
+                {form.slotType === "paid_extra" ? <Field label="Price agreed (₹)"><input type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} className={fieldClass} /></Field> : null}
+                <button type="submit" disabled={isSubmitting === "request"} className={buttonStyles("primary")}>{isSubmitting === "request" ? "Sending…" : "Request slot"}</button>
               </div>
-            </div>
-            <div className="rounded-[32px] border border-border bg-card p-5 text-card-foreground shadow-soft">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">Paid slot proof</p>
-              <h2 className="mt-2 text-2xl font-black tracking-[-0.05em] text-foreground">Submit payment proof</h2>
-              <div className="mt-5 grid gap-4">
-                <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-black text-foreground">
-                  <option value="">Choose paid slot</option>
-                  {proofSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.title || slot.id} - {slot.paymentStatus}</option>)}
-                </select>
-                <input value={reference} onChange={(event) => setReference(event.target.value)} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-semibold text-foreground" placeholder="Payment reference" />
-                <ImageCropUpload uploadType="live_slot_payment_proof" preset="package" label="Live slot payment proof" value={proofUrl} onUploaded={setProofUrl} />
-                <button type="button" onClick={submitProof} disabled={isSubmitting === "proof"} className="min-h-12 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-primary-foreground disabled:opacity-60">
-                  {isSubmitting === "proof" ? "Submitting..." : "Submit proof"}
-                </button>
-              </div>
-            </div>
+            </form>
+
+            {proofSlots.length ? (
+              <section className="app-card p-5">
+                <h2 className="mb-4 text-lg font-bold">Send proof of payment</h2>
+                <div className="grid gap-4">
+                  <Field label="Slot">
+                    <select value={selectedSlotId} onChange={(event) => setSelectedSlotId(event.target.value)} className={fieldClass}>
+                      <option value="">Choose a slot</option>
+                      {proofSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.title || formatDate(slot.startTime, true)}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Payment reference"><input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="UPI or bank reference" className={fieldClass} /></Field>
+                  <ImageCropUpload uploadType="live_slot_payment_proof" preset="package" label="Screenshot or receipt" value={proofUrl} onUploaded={setProofUrl} />
+                  <button type="button" onClick={submitProof} disabled={isSubmitting === "proof"} className={buttonStyles("primary")}>{isSubmitting === "proof" ? "Sending…" : "Send proof"}</button>
+                </div>
+              </section>
+            ) : null}
           </div>
         </div>
-      </section>
+      </WorkspacePage>
     </RoleShell>
   );
-}
-
-function Badge({ label, tone = "neutral" }: { label: string; tone?: "neutral" | "success" | "warning" | "danger" }) {
-  const classes = {
-    neutral: "border-border bg-secondary text-secondary-foreground",
-    success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200",
-    warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200",
-    danger: "border-destructive/30 bg-destructive/10 text-destructive"
-  };
-  return <span className={`rounded-full border px-3 py-1 text-[11px] font-black capitalize ${classes[tone]}`}>{label.replaceAll("_", " ")}</span>;
-}
-
-function Notice({ children, tone }: { children: string; tone: "success" | "danger" }) {
-  return <p className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-black ${tone === "success" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200" : "border-destructive bg-destructive/10 text-destructive"}`}>{children}</p>;
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }

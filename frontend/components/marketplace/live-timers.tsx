@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Clock3, Radio } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -54,18 +54,18 @@ export function ExhibitionLiveCountdown({
   const isUpcoming = exhibition.status === "scheduled" && Boolean(start && start.getTime() > now);
   const isEnded = exhibition.status === "ended" || Boolean(end && end.getTime() <= now);
 
-  let label = "Schedule pending";
+  let label = "Dates to be announced";
   let helper = "";
-  let tone = "border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-[#23232d] dark:text-slate-200";
+  let tone = "border-border bg-muted text-muted-foreground ";
 
   if (isLive) {
-    label = "Live Now";
+    label = "Live now";
     helper = start ? `Started ${formatDuration(now - start.getTime())} ago` : "Open for customers";
-    tone = "border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200";
+    tone = "border-success/35 bg-success/10 text-success";
   } else if (isUpcoming && start) {
-    label = `Goes live in ${formatDuration(start.getTime() - now)}`;
+    label = `Starts in ${formatDuration(start.getTime() - now)}`;
     helper = "Upcoming exhibition";
-    tone = "border-amber-200 bg-amber-100 text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-100";
+    tone = "border-warning/35 bg-warning/10 text-warning";
   } else if (isEnded) {
     label = "Ended";
     helper = end ? `Closed ${formatDuration(now - end.getTime())} ago` : "Exhibition closed";
@@ -74,7 +74,7 @@ export function ExhibitionLiveCountdown({
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-2 rounded-full border font-black",
+        "inline-flex min-w-0 items-center gap-2 rounded-full border font-bold",
         size === "md" ? "px-4 py-2 text-sm" : "px-3 py-1.5 text-xs",
         tone,
         className
@@ -108,14 +108,14 @@ export function LiveElapsedCounter({
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-2 rounded-full border border-emerald-200 bg-emerald-100 font-black text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200",
+        "inline-flex min-w-0 items-center gap-2 rounded-full border border-success/35 bg-success/10 font-semibold text-success",
         size === "md" ? "px-4 py-2 text-sm" : "px-3 py-1.5 text-xs",
-        !isLive && "border-slate-200 bg-slate-100 text-slate-700 dark:border-white/10 dark:bg-[#23232d] dark:text-slate-200",
+        !isLive && "border-border bg-muted text-muted-foreground ",
         className
       )}
       title={started ? `Started at ${started.toLocaleString("en-IN")}` : text}
     >
-      <Radio className={cn("shrink-0", isLive ? "animate-pulse" : "", size === "md" ? "h-4 w-4" : "h-3.5 w-3.5")} />
+      <Radio className={cn("shrink-0", isLive ? "" : "", size === "md" ? "h-4 w-4" : "h-3.5 w-3.5")} />
       <span className="truncate">{text}</span>
     </span>
   );

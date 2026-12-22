@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "@livekit/components-styles";
 import "@/app/globals.css";
-import { GlobalBackButton } from "@/components/layout/global-back-button";
-import { GlobalSidebar } from "@/components/layout/global-sidebar";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { TutorialProvider } from "@/components/tutorial/TutorialProvider";
 
+const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "Ankita Designs Social Shopping",
+  title: "Ankita Designs | Live Shopping",
   description:
     "Ankita Designs is a social shopping marketplace for discovering small vendors, products, live streams, and shopping events."
 };
@@ -42,7 +43,7 @@ export default function RootLayout({
   `;
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
@@ -50,8 +51,6 @@ export default function RootLayout({
         <ThemeProvider>
           <TutorialProvider>
             {children}
-            <GlobalBackButton />
-            <GlobalSidebar />
           </TutorialProvider>
         </ThemeProvider>
       </body>

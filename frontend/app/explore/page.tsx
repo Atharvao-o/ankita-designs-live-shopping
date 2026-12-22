@@ -1,72 +1,76 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
-import { CategoryRail, ExploreGrid, SocialEmptyState, SocialShell, useSocialShoppingData } from "@/components/social/social-shopping";
+import { PageHeading, ShopperShell } from "@/components/layout/shopper-shell";
+import { SearchBar } from "@/components/marketplace/marketplace-ui";
+import { ExploreGrid, useSocialShoppingData } from "@/components/social/social-shopping";
+import { AppEmptyState } from "@/components/ui/app-primitives";
+import { cn } from "@/lib/utils";
+
+const categories = ["Saree", "Kurti", "Jewellery", "White Metal", "Pooja Material", "Home Decor", "Food Products", "Cosmetics"];
 
 export default function ExplorePage() {
   return (
-    <Suspense fallback={<SocialShell><div className="h-[520px] animate-pulse rounded-[30px] bg-card" /></SocialShell>}>
-      <ExploreContent />
-    </Suspense>
+    <ShopperShell>
+      <PageHeading title="Explore" description="Products and posts from every vendor." />
+      <Suspense fallback={<GridSkeleton />}>
+        <ExploreContent />
+      </Suspense>
+    </ShopperShell>
+  );
+}
+
+function GridSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4" role="status" aria-label="Loading products">
+      {Array.from({ length: 8 }).map((_, index) => <div key={index} className="app-skeleton aspect-[3/4] rounded-card" />)}
+    </div>
   );
 }
 
 function ExploreContent() {
-  const searchParams = useSearchParams();
+  const category = useSearchParams().get("category")?.trim() || "";
   const [search, setSearch] = useState("");
   const { posts, isLoading, error } = useSocialShoppingData(60);
-  const category = searchParams.get("category")?.trim().toLowerCase() || "";
 
   const filteredPosts = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const terms = [search, category].map((value) => value.trim().toLowerCase()).filter(Boolean);
     return posts.filter((post) => {
-      const searchable = [
-        post.vendorName,
-        post.caption,
-        post.postType,
-        post.stall?.category,
-        post.product?.title,
-        post.product?.description
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return (!query || searchable.includes(query)) && (!category || searchable.includes(category));
+      const text = [post.vendorName, post.caption, post.stall?.category, post.product?.title, post.product?.description].filter(Boolean).join(" ").toLowerCase();
+      return terms.every((term) => text.includes(term));
     });
   }, [category, posts, search]);
 
   return (
-    <SocialShell>
-      <div className="grid gap-4">
-        <label className="sticky top-[132px] z-30 mt-14 flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-card px-4 shadow-soft sm:top-[76px] sm:mt-0">
-          <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
-          <span className="sr-only">Search vendors, products, and categories</span>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search vendors, products, categories"
-            className="min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold text-foreground outline-none placeholder:text-muted-foreground"
-          />
-          {search ? (
-            <button type="button" onClick={() => setSearch("")} className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground" aria-label="Clear search">
-              <X className="h-4 w-4" />
-            </button>
-          ) : null}
-        </label>
-        <section className="rounded-[30px] border border-border bg-card p-5 shadow-soft">
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">Explore</p>
-          <h1 className="mt-1 text-3xl font-black tracking-[-0.05em] text-foreground">Find products and vendors visually.</h1>
-          <p className="mt-2 text-sm font-semibold leading-6 text-muted-foreground">A fast product grid built from active vendor catalogue items.</p>
-        </section>
-        <CategoryRail />
-        {error ? <SocialEmptyState title="Explore is unavailable" description={error} /> : null}
-        {!isLoading && !error && !filteredPosts.length ? (
-          <SocialEmptyState title="No matching products" description="Try another vendor, product, or category." />
-        ) : null}
-        {isLoading ? <div className="h-[520px] animate-pulse rounded-[30px] bg-card" /> : <ExploreGrid posts={filteredPosts} />}
-      </div>
-    </SocialShell>
+    <>
+      <SearchBar value={search} onChange={setSearch} placeholder="Search products and vendors" className="max-w-xl" />
+      <nav className="app-no-scrollbar app-fade-x -mx-1 mb-5 mt-3 flex gap-2 overflow-x-auto px-1 py-1 pr-10" aria-label="Categories">
+        {["", ...categories].map((item) => {
+          const active = item.toLowerCase() === category.toLowerCase();
+          return (
+            <Link
+              key={item || "all"}
+              href={item ? `/explore?category=${encodeURIComponent(item)}` : "/explore"}
+              scroll={false}
+              aria-current={active ? "true" : undefined}
+              className={cn("inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold", active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary")}
+            >
+              {item || "All"}
+            </Link>
+          );
+        })}
+      </nav>
+      {isLoading ? (
+        <GridSkeleton />
+      ) : error ? (
+        <AppEmptyState title="We couldn't load products" description={error} actionLabel="Try again" onAction={() => window.location.reload()} />
+      ) : filteredPosts.length ? (
+        <ExploreGrid posts={filteredPosts} />
+      ) : (
+        <AppEmptyState title={search || category ? "Nothing matches that" : "No products yet"} description={search || category ? "Try a different word or category." : "Products appear here as vendors add them."} />
+      )}
+    </>
   );
 }

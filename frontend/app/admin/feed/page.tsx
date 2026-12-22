@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, Megaphone, Star, X } from "lucide-react";
-import { RoleShell } from "@/components/layout/role-shell";
+import { Newspaper } from "lucide-react";
+import { RoleShell, WorkspacePage } from "@/components/layout/role-shell";
+import { AppImage } from "@/components/ui/app-image";
+import { AppEmptyState, AppLoadingState, AppStatusPill } from "@/components/ui/app-primitives";
+import { buttonStyles } from "@/components/ui/button";
+import { ActionMessage, fieldClass } from "@/components/ui/workspace";
 import { approveAdminPost, featureAdminPost, getAdminFeedPosts, promoteAdminPost, rejectAdminPost } from "@/lib/api";
 import type { VendorPost } from "@/lib/types";
 
@@ -47,97 +51,70 @@ export default function AdminFeedPage() {
   };
 
   const rejectPost = (postId: string) => {
-    const reason = window.prompt("Reason for rejecting this post:");
+    const reason = window.prompt("Why are you rejecting this? The vendor will see your message.");
     if (reason === null) return;
     const normalizedReason = reason.trim();
     if (!normalizedReason) {
-      setError("Add a rejection reason before rejecting the post.");
+      setError("Write a reason so the vendor knows what to fix.");
       return;
     }
     void runAction("Post rejected.", () => rejectAdminPost(postId, normalizedReason));
   };
 
   return (
-    <RoleShell role="admin" title="Feed">
-      <section className="p-4 sm:p-6 xl:p-8">
-        <div className="rounded-[32px] border border-border bg-card p-5 text-card-foreground shadow-soft">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-primary">Feed moderation</p>
-              <h1 className="mt-2 text-3xl font-black tracking-[-0.05em] text-foreground">Review vendor social posts.</h1>
-              <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-muted-foreground">
-                Only approved posts from approved vendors appear publicly. Feature and promote controls change feed ordering.
-              </p>
-            </div>
-            <label className="grid gap-2">
-              <span className="text-sm font-black text-foreground">Moderation status</span>
-              <select value={moderationStatus} onChange={(event) => setModerationStatus(event.target.value)} className="h-12 rounded-2xl border border-border bg-background px-4 text-sm font-black text-foreground">
-                <option value="all">All</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </label>
-          </div>
-          {message ? <p className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-black text-emerald-700 dark:text-emerald-200">{message}</p> : null}
-          {error ? <p className="mt-4 rounded-2xl border border-destructive bg-destructive/10 px-4 py-3 text-sm font-black text-destructive">{error}</p> : null}
-          {isLoading ? <div className="mt-6 h-80 animate-pulse rounded-[28px] bg-muted" /> : null}
-          {!isLoading && !posts.length ? <p className="mt-6 rounded-2xl border border-border bg-background p-5 text-sm font-semibold text-muted-foreground">No posts found for this filter.</p> : null}
-          <div className="mt-6 grid gap-4">
-            {posts.map((post) => (
-              <article key={post.id} className="grid gap-4 rounded-[26px] border border-border bg-background p-4 xl:grid-cols-[140px_minmax(0,1fr)_260px]">
-                <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={post.thumbnailUrl || post.mediaUrls[0] || post.product?.images?.[0] || "/products/product-placeholder.png"} alt="" className="h-full w-full object-cover" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap gap-2">
-                    <Badge label={post.status} />
-                    <Badge label={post.moderationStatus} tone={post.moderationStatus === "approved" ? "success" : post.moderationStatus === "rejected" ? "danger" : "warning"} />
-                    {post.isFeatured ? <Badge label="Featured" tone="success" /> : null}
-                    {post.isPromoted ? <Badge label="Promoted" tone="warning" /> : null}
+    <RoleShell role="admin">
+      <WorkspacePage
+        title="Posts"
+        description="Shoppers only see posts you've approved."
+        action={<select value={moderationStatus} onChange={(event) => setModerationStatus(event.target.value)} aria-label="Filter by status" className={`${fieldClass} !w-auto`}>
+          <option value="all">All</option>
+          <option value="pending">To review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>}
+      >
+        <ActionMessage message={message} error={error} />
+        {isLoading ? (
+          <AppLoadingState rows={3} />
+        ) : posts.length ? (
+          <ul className="app-card divide-y divide-border px-4 sm:px-5">
+            {posts.map((post) => {
+              const isApproved = post.moderationStatus === "approved";
+              return (
+                <li key={post.id} className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 py-4 sm:grid-cols-[112px_minmax(0,1fr)]">
+                  <AppImage src={post.thumbnailUrl || post.mediaUrls[0] || post.product?.images?.[0] || "/products/product-placeholder.png"} alt="" className="aspect-square w-full !rounded-control bg-muted" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-semibold">{post.vendor?.displayName || "Vendor"}</h2>
+                      <div className="flex flex-wrap gap-1.5">
+                        <AppStatusPill status={post.status === "published" ? post.moderationStatus : post.status} />
+                        {post.isFeatured ? <AppStatusPill status="featured" /> : null}
+                        {post.isPromoted ? <AppStatusPill status="promoted" /> : null}
+                      </div>
+                    </div>
+                    <p className="mt-1 line-clamp-3 text-sm leading-6">{post.caption}</p>
+                    {post.product ? <p className="mt-1 text-sm text-muted-foreground">{post.product.title}</p> : null}
+                    {post.rejectionReason ? <p className="mt-1 text-sm font-medium text-destructive">{post.rejectionReason}</p> : null}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {isApproved || post.status !== "published" ? null : <button type="button" onClick={() => void runAction("Post approved.", () => approveAdminPost(post.id))} className={buttonStyles("primary", "!px-4")}>Approve</button>}
+                      {isApproved ? (
+                        <>
+                          <button type="button" onClick={() => void runAction(post.isFeatured ? "Post is no longer featured." : "Post featured.", () => featureAdminPost(post.id, !post.isFeatured))} className={buttonStyles("secondary", "!px-4")}>{post.isFeatured ? "Stop featuring" : "Feature"}</button>
+                          <button type="button" onClick={() => void runAction(post.isPromoted ? "Post is no longer promoted." : "Post promoted.", () => promoteAdminPost(post.id, !post.isPromoted))} className={buttonStyles("secondary", "!px-4")}>{post.isPromoted ? "Stop promoting" : "Promote"}</button>
+                          <Link href={`/p/${post.id}`} className={buttonStyles("ghost", "!px-3")}>View</Link>
+                        </>
+                      ) : null}
+                      {post.moderationStatus === "rejected" || post.status !== "published" ? null : <button type="button" onClick={() => rejectPost(post.id)} className={buttonStyles("ghost", "!px-3 !text-destructive")}>Reject</button>}
+                    </div>
                   </div>
-                  <h2 className="mt-3 text-lg font-black text-foreground">{post.vendor?.displayName || "Vendor"}</h2>
-                  <p className="mt-1 line-clamp-3 text-sm font-semibold leading-6 text-muted-foreground">{post.caption}</p>
-                  {post.product ? <p className="mt-2 text-sm font-black text-primary">{post.product.title}</p> : null}
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {post.moderationStatus === "approved" ? <Link href={`/p/${post.id}`} className="rounded-2xl border border-border bg-card px-4 py-2 text-sm font-black text-card-foreground">Open post</Link> : null}
-                    {post.vendor ? <Link href={`/v/${post.vendor.slug}`} className="rounded-2xl border border-border bg-card px-4 py-2 text-sm font-black text-card-foreground">Vendor</Link> : null}
-                  </div>
-                </div>
-                <div className="grid gap-2 self-start">
-                  <button type="button" onClick={() => runAction("Post approved.", () => approveAdminPost(post.id))} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-2 text-sm font-black text-primary-foreground">
-                    <Check className="h-4 w-4" />
-                    Approve
-                  </button>
-                  <button type="button" onClick={() => rejectPost(post.id)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-destructive bg-destructive/10 px-4 py-2 text-sm font-black text-destructive">
-                    <X className="h-4 w-4" />
-                    Reject
-                  </button>
-                  <button type="button" onClick={() => runAction("Featured state updated.", () => featureAdminPost(post.id, !post.isFeatured))} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2 text-sm font-black text-card-foreground">
-                    <Star className="h-4 w-4" />
-                    {post.isFeatured ? "Unfeature" : "Feature"}
-                  </button>
-                  <button type="button" onClick={() => runAction("Promoted state updated.", () => promoteAdminPost(post.id, !post.isPromoted))} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2 text-sm font-black text-card-foreground">
-                    <Megaphone className="h-4 w-4" />
-                    {post.isPromoted ? "Unpromote" : "Promote"}
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
+                </li>
+              );
+            })}
+          </ul>
+        ) : error ? null : (
+          <AppEmptyState icon={Newspaper} title={moderationStatus === "all" ? "No posts yet" : "None with this status"} />
+        )}
+      </WorkspacePage>
     </RoleShell>
   );
-}
-
-function Badge({ label, tone = "neutral" }: { label: string; tone?: "neutral" | "success" | "warning" | "danger" }) {
-  const classes = {
-    neutral: "border-border bg-card text-muted-foreground",
-    success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200",
-    warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200",
-    danger: "border-destructive/30 bg-destructive/10 text-destructive"
-  };
-  return <span className={`rounded-full border px-3 py-1 text-[11px] font-black capitalize ${classes[tone]}`}>{label}</span>;
 }

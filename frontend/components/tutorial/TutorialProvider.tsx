@@ -197,7 +197,8 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
         return;
       }
       const target = document.querySelector<HTMLElement>(`[data-tour-id="${currentStep.targetId}"]`);
-      if (!target) {
+      // A hidden element (such as the desktop sidebar on a phone) cannot be pointed at.
+      if (!target?.getClientRects().length) {
         attempts += 1;
         if (attempts < 20) {
           frame = window.requestAnimationFrame(update);
@@ -228,7 +229,8 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     window.addEventListener("resize", onMeasure);
     window.addEventListener("scroll", onMeasure, true);
     const observer = new MutationObserver(onMeasure);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    // Not attributes: update() sets one itself, so it would cancel its own measurement forever.
+    observer.observe(document.body, { childList: true, subtree: true });
 
     return () => {
       window.cancelAnimationFrame(frame);

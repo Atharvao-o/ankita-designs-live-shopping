@@ -1,0 +1,40 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "frontend",
+        "--",
+        "-p",
+        "3005"
+      ],
+      "port": 3005,
+      "env": {
+        "NEXT_PUBLIC_API_URL": "/api/backend",
+        "BACKEND_API_URL": "https://ankita-designs-live-shopping.onrender.com"
+      }
+    },
+    {
+      "name": "frontend-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "frontend",
+        "--",
+        "-p",
+        "3006"
+      ],
+      "port": 3006,
+      "env": {
+        "NEXT_PUBLIC_API_URL": "http://localhost:8055"
+      }
+    }
+  ]
+}

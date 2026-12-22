@@ -1,8 +1,7 @@
-﻿"use client";
+"use client";
 
 import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
-import { MonitorPlay } from "lucide-react";
 import { LiveKitConnection } from "@/lib/types";
 
 export function UserLiveKitViewer({
@@ -47,13 +46,10 @@ function VendorOnlyVideo() {
 
   if (!vendorTrack) {
     return (
-      <div className="flex h-full min-h-[260px] w-full items-center justify-center rounded-[24px] bg-slate-950 p-6 text-center text-white">
+      <div className="grid h-full place-items-center p-6 text-center" role="status">
         <div className="max-w-sm">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#1d1d27]">
-            <MonitorPlay className="h-7 w-7 text-white" />
-          </div>
-          <h3 className="mt-5 text-xl font-semibold">Vendor is preparing the stream</h3>
-          <p className="mt-2 text-sm leading-6 text-slate-300">You are connected. Video or screen share will appear as soon as the vendor starts presenting.</p>
+          <p className="text-xl font-bold text-white">The vendor is setting up</p>
+          <p className="mt-2 text-sm leading-6 text-white/80">You&apos;re connected. The video starts as soon as they turn on the camera.</p>
         </div>
       </div>
     );
@@ -62,7 +58,7 @@ function VendorOnlyVideo() {
   return (
     <VideoTrack
       trackRef={vendorTrack}
-      className={`h-full min-h-[260px] w-full rounded-[24px] bg-slate-950 ${isScreenShare ? "object-contain" : "object-cover"}`}
+      className={`h-full w-full bg-black ${isScreenShare ? "object-contain" : "object-cover"}`}
       playsInline
     />
   );

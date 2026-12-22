@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminAnalyticsPageContent } from "@/components/dashboard/role-pages";
+import { AdminAnalyticsPageContent } from "@/components/dashboard/admin-pages";
 
 export default function AdminAnalyticsPage() {
   return <AdminAnalyticsPageContent />;

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -43,7 +43,7 @@ export function HomepageAdvertisementCarousel() {
 
   return (
     <div
-      className="group relative overflow-hidden border-b border-border bg-card sm:rounded-[28px] sm:border sm:shadow-soft"
+      className="app-card relative overflow-hidden"
       role="region"
       aria-roledescription="carousel"
       aria-label="Featured advertisements"
@@ -60,7 +60,7 @@ export function HomepageAdvertisementCarousel() {
           <Link
             key={banner.id}
             href={banner.destinationUrl}
-            className="relative block aspect-[16/5] w-full shrink-0"
+            className="relative block aspect-[16/6] w-full shrink-0"
             aria-label={`${banner.title}. Open ${banner.destinationType}.`}
             aria-hidden={index !== activeIndex}
             tabIndex={index === activeIndex ? 0 : -1}
@@ -69,12 +69,21 @@ export function HomepageAdvertisementCarousel() {
               src={banner.imageUrl}
               alt={banner.altText || banner.title}
               priority={index === 0}
-              fallbackSrc="/images/home/hero-expo-bg-light.webp"
+              fallbackSrc="/stalls/stall-placeholder.png"
               className="h-full w-full rounded-none"
             />
           </Link>
         ))}
       </div>
+      {banners.length > 1 ? (
+        <div className="absolute bottom-0 right-1 flex rounded-control bg-black/60">
+          {banners.map((banner, index) => (
+            <button key={banner.id} type="button" onClick={() => setActiveIndex(index)} aria-label={`Show banner ${index + 1} of ${banners.length}`} aria-current={index === activeIndex} className="grid h-11 w-7 place-items-center">
+              <span className={`h-2 rounded-full bg-white ${index === activeIndex ? "w-4" : "w-2 opacity-60"}`} />
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

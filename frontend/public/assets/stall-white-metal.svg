@@ -7,10 +7,6 @@
   <rect x="604" y="390" width="450" height="92" rx="24" fill="#F8FAFC"/>
   <rect x="604" y="512" width="220" height="56" rx="18" fill="#111827"/>
   <circle cx="356" cy="350" r="124" fill="#FFFFFF" fill-opacity="0.24"/>
-  <text x="608" y="212" fill="#111827" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="800">Vendor Stall</text>
-  <text x="608" y="320" fill="#6B7280" font-family="Inter, Arial, sans-serif" font-size="26">Live now with festive gifting picks</text>
-  <text x="608" y="442" fill="#6B7280" font-family="Inter, Arial, sans-serif" font-size="26">0 viewers watching</text>
-  <text x="660" y="550" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700">Join Live</text>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="760" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FDFBF7"/>

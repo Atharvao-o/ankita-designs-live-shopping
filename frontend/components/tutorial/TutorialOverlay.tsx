@@ -1,8 +1,9 @@
-﻿"use client";
+"use client";
 
 import { X } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { CSSProperties } from "react";
+import { buttonStyles } from "@/components/ui/button";
 import type { TutorialStep } from "@/lib/tutorial/types";
 
 type Rect = { top: number; left: number; width: number; height: number } | null;
@@ -37,7 +38,7 @@ export function TutorialOverlay({
   const isFinal = current === total - 1;
 
   return (
-    <div data-tour-ui="true" className="fixed inset-0 z-[9998]" role="dialog" aria-modal="true" aria-label="Ankita ExpoVerse quick guide">
+    <div data-tour-ui="true" className="fixed inset-0 z-[9998]" role="dialog" aria-modal="true" aria-label="Quick guide">
       {hasTarget ? (
         <>
           <Block style={{ left: 0, top: 0, width: "100%", height: top }} />
@@ -46,25 +47,20 @@ export function TutorialOverlay({
           <Block style={{ left: 0, top: top + height, width: "100%", height: `calc(100% - ${top + height}px)` }} />
           <motion.div
             aria-hidden="true"
-            className="pointer-events-none fixed rounded-[28px] border-[3px] border-[#F2CC74] bg-transparent shadow-[0_0_0_2px_rgba(255,255,255,0.85),0_0_0_9999px_rgba(2,2,11,0.78),0_0_58px_rgba(242,204,116,0.62)]"
+            className="pointer-events-none fixed rounded-card border-[3px] border-primary"
             initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1, left, top, width, height }}
             transition={{ duration: 0.24 }}
-          />
-          <motion.div
-            aria-hidden="true"
-            className="pointer-events-none fixed h-5 w-5 rounded-full bg-[var(--coral)] shadow-[0_0_0_12px_rgba(244,111,80,0.2)]"
-            style={{ left: left + width - 10, top: top - 10 }}
-            animate={reduceMotion ? undefined : { scale: [1, 1.22, 1], opacity: [0.72, 1, 0.72] }}
-            transition={{ duration: 1.4, repeat: Infinity }}
           />
         </>
       ) : (
         <Block style={{ inset: 0 }} />
       )}
 
+      {/* Remount when the target appears: framer-motion keeps the old position otherwise. */}
       <motion.section
-        className="tutorial-tooltip fixed z-[10002] rounded-[28px] border p-5 shadow-[0_32px_110px_rgba(0,0,0,0.55)] sm:p-6"
+        key={hasTarget ? step.id : "centered"}
+        className="fixed z-[10002] rounded-card border border-border bg-popover p-5 text-popover-foreground shadow-strong"
         style={tooltipStyle}
         initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -72,35 +68,34 @@ export function TutorialOverlay({
         <button
           type="button"
           onClick={onSkip}
-          className="tutorial-tooltip-close absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full border transition"
+          className="app-icon-button absolute right-2 top-2"
           aria-label="Skip tutorial"
         >
           <X className="h-4 w-4" />
         </button>
-        <p className="tutorial-tooltip-kicker text-xs font-black uppercase tracking-[0.2em]">Quick Guide</p>
-        <h2 className="mt-3 pr-10 text-2xl font-black tracking-[-0.04em]">{step.title}</h2>
-        <p className="tutorial-tooltip-description mt-2 text-sm leading-6">{step.description}</p>
-        <p className="tutorial-tooltip-progress mt-4 text-xs font-bold">
+        <h2 className="pr-10 text-xl font-bold">{step.title}</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{step.description}</p>
+        <p className="mt-4 text-sm font-semibold text-muted-foreground">
           {current + 1} of {total}
-          {step.action === "click" ? " - click the highlighted control" : null}
+          {step.action === "click" ? " · tap the highlighted button" : null}
         </p>
         <div className="mt-5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBack}
             disabled={!canGoBack}
-            className="tutorial-tooltip-back min-h-11 rounded-full border px-4 text-sm font-bold disabled:opacity-40"
+            className={buttonStyles("secondary")}
           >
             Back
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={onSkip} className="tutorial-tooltip-skip min-h-11 rounded-full px-4 text-sm font-bold">
+            <button type="button" onClick={onSkip} className={buttonStyles("ghost", "px-3")}>
               Skip
             </button>
             <button
               type="button"
               onClick={onNext}
-              className="min-h-11 rounded-full bg-gradient-to-r from-[var(--coral)] to-[#ff986f] px-5 text-sm font-black text-white shadow-[0_18px_44px_rgba(244,111,80,0.28)]"
+              className={buttonStyles("primary")}
             >
               {isFinal ? "Got it" : "Next"}
             </button>
@@ -112,14 +107,14 @@ export function TutorialOverlay({
 }
 
 function Block({ style }: { style: CSSProperties }) {
-  return <div className="fixed bg-[#02020B]/78" style={style} />;
+  return <div className="fixed bg-black/70" style={style} />;
 }
 
 function getTooltipStyle(rect: Rect): CSSProperties {
   const viewportWidth = Math.round(window.visualViewport?.width ?? window.innerWidth);
   const viewportHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
   if (!rect) {
-    return { left: 12, right: 12, top: "50%", transform: "translateY(-50%)", width: "auto", maxWidth: "min(390px, calc(100dvw - 24px))" };
+    return { inset: 0, margin: "auto", height: "fit-content", width: "min(390px, calc(100dvw - 24px))" };
   }
 
   const width = Math.min(viewportWidth - 24, 390);

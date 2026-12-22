@@ -1,5 +1,5 @@
-import { OtpLoginScreen } from "@/components/auth/otp-login-screen";
+import { OtpScreen } from "@/components/auth/otp-screen";
 
 export default function OtpLoginPage() {
-  return <OtpLoginScreen />;
+  return <OtpScreen mode="login" />;
 }

@@ -21,7 +21,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       type="button"
       onClick={toggleTheme}
       className={cn(
-        "grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-border bg-card text-foreground shadow-sm transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring",
+        "app-icon-button shrink-0",
         className
       )}
       aria-label={label}
