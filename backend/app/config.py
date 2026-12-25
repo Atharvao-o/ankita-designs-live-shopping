@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     smtp_from_name: str = "Ankita Designs"
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+    # Off until email delivery works. Turn on together with NEXT_PUBLIC_VENDOR_EMAIL_VERIFICATION in the frontend.
+    vendor_email_verification: bool = False
     email_otp_expiry_seconds: int = 600
     email_otp_resend_cooldown_seconds: int = 60
     email_otp_max_attempts: int = 5

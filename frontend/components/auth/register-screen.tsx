@@ -14,6 +14,9 @@ import { buttonStyles } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { OtpCodeInput } from "@/components/auth/otp-code-input";
 
+// Off until email delivery works. Turn on together with VENDOR_EMAIL_VERIFICATION in the backend.
+const vendorEmailVerification = process.env.NEXT_PUBLIC_VENDOR_EMAIL_VERIFICATION === "true";
+
 const digitsOnly = (value: string) => value.replace(/\D/g, "").slice(0, 15);
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const isValidEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizeEmail(value));
@@ -43,6 +46,7 @@ export function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<Exclude<UserRole, "admin">>("user");
+  const needsEmailCode = vendorEmailVerification && role === "vendor";
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -162,7 +166,7 @@ export function RegisterScreen() {
           setError("Enter a valid email address.");
           return;
         }
-        if (role === "vendor" && (!emailVerificationToken || verifiedEmail !== normalizeEmail(email))) {
+        if (needsEmailCode && (!emailVerificationToken || verifiedEmail !== normalizeEmail(email))) {
           setError("Verify the vendor email before submitting the application.");
           return;
         }
@@ -209,7 +213,7 @@ export function RegisterScreen() {
             pincode,
             product_categories: businessCategory ? [businessCategory] : [],
             address,
-            email_verification_token: role === "vendor" ? emailVerificationToken : undefined
+            email_verification_token: needsEmailCode ? emailVerificationToken : undefined
           });
           setCurrentUser(result.user, result.token, result.vendor ?? null);
           window.dispatchEvent(new CustomEvent("ankita:tutorial-auth-success", { detail: { role: result.user.role } }));
@@ -269,7 +273,7 @@ export function RegisterScreen() {
                 className={authInputClass}
               />
             </AuthField>
-            {role === "vendor" ? (
+            {needsEmailCode ? (
               <div className="sm:col-span-2">
                 <div className="app-card-flat p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -455,8 +459,8 @@ export function RegisterScreen() {
 
         {error ? <Notice tone="error">{error}</Notice> : null}
         {message ? <Notice tone="success">{message}</Notice> : null}
-        {role === "vendor" && !emailVerificationToken ? <p className="text-sm text-muted-foreground">Verify your business email above to send your application.</p> : null}
-        <button data-tour-id="auth-submit-button" type="submit" disabled={isSubmitting || (role === "vendor" && !emailVerificationToken)} className={buttonStyles("primary", "min-h-12 w-full")}>
+        {needsEmailCode && !emailVerificationToken ? <p className="text-sm text-muted-foreground">Verify your business email above to send your application.</p> : null}
+        <button data-tour-id="auth-submit-button" type="submit" disabled={isSubmitting || (needsEmailCode && !emailVerificationToken)} className={buttonStyles("primary", "min-h-12 w-full")}>
           {isSubmitting ? "Sending…" : role === "vendor" ? "Send application" : "Create account"}
         </button>
       </form>

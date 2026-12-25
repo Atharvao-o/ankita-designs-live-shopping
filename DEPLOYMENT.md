@@ -75,6 +75,9 @@ SMTP_FROM_NAME=Ankita Designs
 SMTP_USE_TLS=true
 SMTP_USE_SSL=false
 EMAIL_OTP_DEBUG_RESPONSE=false
+# Vendor signup skips the email code while this is false. Once email works, set it to true here
+# and set NEXT_PUBLIC_VENDOR_EMAIL_VERIFICATION=true in Vercel, then redeploy both.
+VENDOR_EMAIL_VERIFICATION=false
 ```
 
 LiveKit can stay empty if live video is not ready for production. The app will keep catalogue, chat, cart, checkout, vendor, and admin flows running.

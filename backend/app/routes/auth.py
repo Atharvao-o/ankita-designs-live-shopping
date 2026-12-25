@@ -376,7 +376,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=409, detail={"code": "EMAIL_ALREADY_EXISTS", "message": "Email already exists."})
 
     email_verified_at = None
-    if payload.role == "vendor":
+    if payload.role == "vendor" and get_settings().vendor_email_verification:
         email_verified_at = consume_vendor_email_verification(db, payload.email_verification_token, email)
 
     name = (payload.owner_name if payload.role == "vendor" else payload.name) or payload.email.split("@")[0]
