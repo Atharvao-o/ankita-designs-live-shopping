@@ -207,7 +207,8 @@ def init_database() -> None:
         "CREATE INDEX IF NOT EXISTS ix_email_verification_challenges_expires_at ON email_verification_challenges (expires_at)",
     ]
     try:
-        with engine.begin() as connection:
+        # One commit per statement: holding locks on many tables at once deadlocks with the old server during a deploy.
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
             for statement in statements:
                 connection.execute(text(statement))
     except SQLAlchemyError:
