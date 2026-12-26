@@ -31,6 +31,7 @@ from app.services.db_data_service import (
     status_payload,
 )
 from app.services.livekit_service import livekit_service
+from app.services.notification_service import notify_admins
 from app.services.order_service import order_service
 from app.services.subscription_service import get_vendor_live_access_status
 from app.routes.live_sessions import end_live_session, get_active_live_session_for_vendor, pin_product, start_live_session_for_db
@@ -217,6 +218,7 @@ def resubmit_vendor_application(
     vendor.status = "pending"
     vendor.resubmitted_at = now
     vendor.application_revision = (vendor.application_revision or 1) + 1
+    notify_admins(db, "application", f"{vendor.display_name} corrected their application", "/admin/vendors", "Review it again.")
     vendor.updated_at = now
 
     user = current_user_from_request(request, db)
@@ -289,6 +291,7 @@ def request_join_vendor_exhibition(
         reusable.requested_at = now_utc()
         reusable.reviewed_at = None
         reusable.reviewed_by_admin_id = None
+        notify_admins(db, "application", f"{vendor.display_name} asked to join {exhibition.title}", "/admin/exhibitions")
         db.commit()
         db.refresh(reusable)
         return serialize_vendor_request(db, reusable)
@@ -304,6 +307,7 @@ def request_join_vendor_exhibition(
         reviewed_by_admin_id=None,
     )
     db.add(join_request)
+    notify_admins(db, "application", f"{vendor.display_name} asked to join {exhibition.title}", "/admin/exhibitions")
     db.commit()
     db.refresh(join_request)
     return serialize_vendor_request(db, join_request)

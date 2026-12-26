@@ -30,6 +30,7 @@ import {
   rejectAdminVendor,
   removeVendorFromStall,
   requestAdminVendorCorrections,
+  setOrderPaid,
   resumeExhibition,
   startExhibition
 } from "@/lib/api";
@@ -318,8 +319,8 @@ export function AdminExhibitionsPageContent() {
           banner_image_url: bannerUrl || undefined,
           stall_count: count,
           mapTemplateId,
-          start_at: startAt || undefined,
-          end_at: endAt || undefined,
+          start_at: startAt ? new Date(startAt).toISOString() : undefined,
+          end_at: endAt ? new Date(endAt).toISOString() : undefined,
           status: startAt && endAt ? "scheduled" : "draft"
         });
         setTitle("");
@@ -891,8 +892,11 @@ export function AdminStallsPageContent() {
   );
 }
 
+const paymentMethodLabels: Record<string, string> = { cod: "Cash on delivery", upi: "UPI", card: "Card", "net banking": "Net banking" };
+
 export function AdminOrdersPageContent() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [savingId, setSavingId] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
 
@@ -912,6 +916,19 @@ export function AdminOrdersPageContent() {
   useEffect(() => {
     loadOrders();
   }, []);
+
+  const markPaid = async (order: Order, paid: boolean) => {
+    setSavingId(order.id);
+    try {
+      const updated = await setOrderPaid(order.id, paid);
+      setOrders((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setError("");
+    } catch (errorValue) {
+      setError(errorValue instanceof Error ? errorValue.message : "Could not update the payment.");
+    } finally {
+      setSavingId("");
+    }
+  };
 
   const paidOrders = orders.filter((order) => order.paymentStatus === "paid").length;
   const openOrders = orders.filter((order) => !closedOrderStatuses.includes(order.orderStatus)).length;
@@ -947,7 +964,23 @@ export function AdminOrdersPageContent() {
                     <td className="max-lg:order-1 max-lg:col-span-2 lg:px-4 lg:py-3.5">{order.items.map((item) => `${item.title} × ${item.quantity}`).join(", ")}</td>
                     <td className="max-lg:order-2 max-lg:col-span-2 max-lg:text-muted-foreground lg:px-4 lg:py-3.5">{order.vendorName || order.items[0]?.vendorName || "Unknown"}</td>
                     <td className="font-semibold tabular-nums max-lg:text-right lg:px-4 lg:py-3.5">{formatPrice(order.totalAmount)}</td>
-                    <td className="max-lg:order-3 lg:px-4 lg:py-3"><AppStatusPill status={order.paymentStatus === "pending" ? "unpaid" : order.paymentStatus} /></td>
+                    <td className="max-lg:order-3 lg:px-4 lg:py-3">
+                      <span className="flex flex-wrap items-center gap-x-2">
+                        <AppStatusPill status={order.paymentStatus === "pending" ? "unpaid" : order.paymentStatus} />
+                        {order.paymentStatus !== "paid" && order.orderStatus === "cancelled" ? null : (
+                          <button
+                            type="button"
+                            disabled={Boolean(savingId)}
+                            onClick={() => void markPaid(order, order.paymentStatus !== "paid")}
+                            className="inline-flex min-h-11 items-center whitespace-nowrap font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground lg:min-h-8"
+                          >
+                            {savingId === order.id ? "Saving…" : order.paymentStatus === "paid" ? "Undo" : "Mark as paid"}
+                            <span className="sr-only">{order.paymentStatus === "paid" ? " payment" : ""} for order {shortOrderId(order.id)}</span>
+                          </button>
+                        )}
+                      </span>
+                      {order.paymentMethod ? <span className="block text-muted-foreground">{paymentMethodLabels[order.paymentMethod] ?? order.paymentMethod}</span> : null}
+                    </td>
                     <td className="max-lg:order-3 lg:px-4 lg:py-3"><AppStatusPill status={order.orderStatus} /></td>
                     <td className="text-muted-foreground max-lg:order-4 max-lg:col-span-2 lg:px-4 lg:py-3.5"><span className="lg:hidden">Arriving: </span>{formatDelivery(order.estimatedDelivery)}</td>
                   </tr>

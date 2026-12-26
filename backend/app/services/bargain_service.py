@@ -10,7 +10,7 @@ from app.models.live_session import LiveSession
 from app.models.product import Product
 from app.models.stall import Stall
 from app.models.user import User
-from app.services.db_data_service import as_int, now_utc, serialize_product
+from app.services.db_data_service import as_int, now_utc, serialize_product, to_iso
 
 
 def serialize_bargain_session(session: BargainSession) -> dict:
@@ -27,7 +27,7 @@ def serialize_bargain_session(session: BargainSession) -> dict:
         "counterPrice": as_int(session.counter_price),
         "acceptedPrice": as_int(session.accepted_price),
         "status": session.status,
-        "endsAt": session.ends_at.isoformat() if session.ends_at else None,
+        "endsAt": to_iso(session.ends_at),
     }
 
 
@@ -39,7 +39,7 @@ def serialize_bargain_offer(offer: BargainOffer) -> dict:
         "customerName": offer.customer_name,
         "offerPrice": as_int(offer.offer_price),
         "status": offer.status,
-        "createdAt": offer.created_at.isoformat() if offer.created_at else None,
+        "createdAt": to_iso(offer.created_at),
     }
 
 
@@ -53,7 +53,7 @@ def serialize_bargain_deal(deal: BargainDeal) -> dict:
         "agreedPrice": as_int(deal.agreed_price),
         "discountAmount": as_int(deal.discount_amount),
         "status": deal.status,
-        "expiresAt": deal.expires_at.isoformat() if deal.expires_at else None,
+        "expiresAt": to_iso(deal.expires_at),
     }
 
 
@@ -95,7 +95,7 @@ def _session_deal_payload(session: BargainSession, customer_id: str | None = Non
         "agreedPrice": agreed_price,
         "discountAmount": max(0, as_int(session.selling_price) - agreed_price),
         "status": "accepted",
-        "expiresAt": session.ends_at.isoformat() if session.ends_at else None,
+        "expiresAt": to_iso(session.ends_at),
     }
 
 

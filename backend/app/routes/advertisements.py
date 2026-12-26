@@ -12,6 +12,7 @@ from app.models.exhibition import Exhibition
 from app.models.stall import Stall
 from app.models.user import User
 from app.routes.admin import require_admin
+from app.services.db_data_service import to_iso
 
 
 router = APIRouter(tags=["advertisements"])
@@ -89,10 +90,10 @@ def serialize_banner(banner: AdvertisementBanner) -> dict:
         "destinationUrl": destination_url(banner.destination_type, banner.destination_id),
         "displayOrder": banner.display_order,
         "isActive": banner.is_active,
-        "startsAt": banner.starts_at.isoformat() if banner.starts_at else None,
-        "endsAt": banner.ends_at.isoformat() if banner.ends_at else None,
-        "createdAt": banner.created_at.isoformat() if banner.created_at else None,
-        "updatedAt": banner.updated_at.isoformat() if banner.updated_at else None,
+        "startsAt": to_iso(banner.starts_at),
+        "endsAt": to_iso(banner.ends_at),
+        "createdAt": to_iso(banner.created_at),
+        "updatedAt": to_iso(banner.updated_at),
     }
 
 

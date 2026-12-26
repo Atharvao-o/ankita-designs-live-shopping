@@ -25,6 +25,7 @@ from app.schemas.social import (
 )
 from app.services.auth_context import current_user_from_request
 from app.services.db_data_service import serialize_product, serialize_stall
+from app.services.notification_service import notify_admins, notify_vendor
 from app.services.social_service import (
     assert_post_status,
     assert_post_type,
@@ -342,6 +343,8 @@ def create_vendor_post(payload: VendorPostCreate, request: Request, db: Session 
         published_at=datetime.utcnow() if payload.status == "published" else None,
     )
     db.add(post)
+    if post.status == "published":
+        notify_admins(db, "post", f"{vendor.display_name} has a new post to review", "/admin/feed")
     db.commit()
     db.refresh(post)
     return serialize_vendor_post(db, post, user)
@@ -351,8 +354,11 @@ def create_vendor_post(payload: VendorPostCreate, request: Request, db: Session 
 def update_vendor_post(post_id: str, payload: VendorPostUpdate, request: Request, db: Session = Depends(get_db)) -> dict:
     user, vendor = require_vendor_user(request, db)
     post = get_vendor_post_for_owner(db, vendor, post_id)
+    was_waiting = post.status == "published" and post.moderation_status == "pending"
     apply_post_payload(db, post, vendor, payload)
     if payload.status == "published":
+        if not was_waiting:
+            notify_admins(db, "post", f"{vendor.display_name} has a changed post to review", "/admin/feed")
         post.moderation_status = "pending"
         post.rejection_reason = None
     db.commit()
@@ -377,6 +383,8 @@ def publish_vendor_post(post_id: str, request: Request, db: Session = Depends(ge
         raise HTTPException(status_code=403, detail="Vendor approval is required before publishing posts.")
     post = get_vendor_post_for_owner(db, vendor, post_id)
     ensure_vendor_public_profile(db, vendor)
+    if post.status != "published" or post.moderation_status != "pending":
+        notify_admins(db, "post", f"{vendor.display_name} has a new post to review", "/admin/feed")
     post.status = "published"
     post.moderation_status = "pending"
     post.rejection_reason = None
@@ -428,6 +436,8 @@ def approve_admin_post(post_id: str, request: Request, db: Session = Depends(get
     vendor = db.get(Vendor, post.vendor_id)
     if vendor:
         ensure_vendor_public_profile(db, vendor)
+    if post.moderation_status != "approved":
+        notify_vendor(db, post.vendor_id, "approval", "Your post is live", "/vendor/posts", post.caption[:120])
     post.status = "published"
     post.moderation_status = "approved"
     post.rejection_reason = None
@@ -450,6 +460,7 @@ def reject_admin_post(
         raise HTTPException(status_code=404, detail="Post not found.")
     post.moderation_status = "rejected"
     post.rejection_reason = payload.rejectionReason or "Rejected by admin."
+    notify_vendor(db, post.vendor_id, "declined", "Your post wasn't approved", "/vendor/posts", payload.rejectionReason or "")
     post.updated_at = datetime.utcnow()
     db.commit()
     return serialize_vendor_post(db, post)

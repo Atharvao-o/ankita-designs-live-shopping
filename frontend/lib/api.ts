@@ -3,6 +3,7 @@ import {
   AdminDashboardResponse,
   AdminProductModerationItem,
   AdvertisementBanner,
+  AppNotification,
   BargainState,
   CartItem,
   Exhibition,
@@ -654,6 +655,7 @@ type BackendCartItem = {
   original_price?: number | null;
   discount_amount?: number;
   bargain_deal_id?: string | null;
+  delivery_charge?: number;
   quantity: number;
   vendor_name: string;
   image: string;
@@ -671,6 +673,7 @@ function mapCartResponse(response: BackendCartResponse): CartItem[] {
     originalPrice: item.original_price,
     discountAmount: item.discount_amount ?? 0,
     bargainDealId: item.bargain_deal_id,
+    deliveryCharge: item.delivery_charge ?? 0,
     quantity: item.quantity,
     vendorName: item.vendor_name,
     image: item.image
@@ -688,6 +691,30 @@ export async function addCartItem(productId: string, quantity: number, liveSessi
       body: JSON.stringify({ product_id: productId, quantity, live_session_id: liveSessionId })
     })
   );
+}
+
+let mergingGuestCart: Promise<string> | null = null;
+
+/** Moves what someone added before logging in to their account's cart. Returns a message about anything that couldn't move. */
+export function mergeGuestCart(): Promise<string> {
+  // Several parts of a page load the cart at once; they must share one merge or items would be added twice.
+  mergingGuestCart ??= (async () => {
+    const left: string[] = [];
+    for (const item of useExpoStore.getState().guestCart) {
+      try {
+        await addCartItem(item.id, item.quantity, item.liveSessionId);
+      } catch (error) {
+        // Keep items after a connection problem, so the next load tries again.
+        if (!(error instanceof ApiRequestError) || error.status >= 500) throw error;
+        left.push(item.title);
+      }
+      useExpoStore.setState((state) => ({ guestCart: state.guestCart.filter((entry) => entry.id !== item.id) }));
+    }
+    return left.length ? `We couldn't keep ${left.join(", ")} in your cart. It may be sold out.` : "";
+  })().finally(() => {
+    mergingGuestCart = null;
+  });
+  return mergingGuestCart;
 }
 
 export async function updateCartItem(productId: string, quantity: number): Promise<CartItem[]> {
@@ -1063,6 +1090,22 @@ export function requestAdminVendorCorrections(vendorId: string, reason: string):
 
 export function getAdminOrders(): Promise<Order[]> {
   return request<Order[]>("/admin/orders");
+}
+
+export function setOrderPaid(orderId: string, paid: boolean): Promise<Order> {
+  return request<Order>(`/admin/orders/${orderId}/payment`, { method: "PATCH", body: JSON.stringify({ paid }) });
+}
+
+export function getNotifications(): Promise<AppNotification[]> {
+  return request<AppNotification[]>("/notifications");
+}
+
+export function getUnreadCount(): Promise<{ unread: number }> {
+  return request<{ unread: number }>("/notifications/unread");
+}
+
+export function markNotificationsRead(): Promise<{ unread: number }> {
+  return request<{ unread: number }>("/notifications/read", { method: "POST" });
 }
 
 export function getAdminStalls(): Promise<Stall[]> {

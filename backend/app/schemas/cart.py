@@ -7,6 +7,7 @@ class CartItemResponse(BaseModel):
     price: int
     original_price: int | None = None
     discount_amount: int = 0
+    delivery_charge: int = 0
     bargain_deal_id: str | None = None
     quantity: int
     vendor_name: str

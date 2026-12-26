@@ -10,7 +10,7 @@ from app.models.vendor import Vendor
 from app.services.bargain_service import active_deal_for_product
 
 
-def _cart_item_payload(db: Session, item: CartItem) -> dict:
+def _cart_item_payload(db: Session, item: CartItem, user_id: str) -> dict:
     product = db.get(Product, item.product_id)
     if product is None:
         return {
@@ -22,15 +22,18 @@ def _cart_item_payload(db: Session, item: CartItem) -> dict:
             "image": "/products/product-placeholder.png",
         }
     vendor = db.get(Vendor, product.vendor_id)
-    agreed_price = int(item.agreed_price) if item.agreed_price is not None else None
+    # Checkout looks the deal up the same way, so the cart never shows a price that has expired.
+    deal = active_deal_for_product(db, user_id=user_id, product_id=product.id)
+    agreed_price = int(deal.agreed_price) if deal else None
     price = agreed_price if agreed_price is not None else int(product.price)
     return {
         "product_id": product.id,
         "title": product.title,
         "price": price,
         "original_price": int(product.price) if agreed_price is not None else None,
-        "discount_amount": int(item.discount_amount or 0),
-        "bargain_deal_id": item.bargain_deal_id,
+        "discount_amount": int(deal.discount_amount) if deal else 0,
+        "delivery_charge": int(product.courier_charge or 0),
+        "bargain_deal_id": deal.id if deal else None,
         "quantity": item.quantity,
         "vendor_name": vendor.display_name if vendor else "Vendor unavailable",
         "image": (product.images or ["/products/product-placeholder.png"])[0],
@@ -50,7 +53,7 @@ class CartService:
     def list_items(self, db: Session, user_id: str) -> list[dict]:
         cart = self.get_or_create_cart(db, user_id)
         items = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).order_by(CartItem.created_at.asc())).all()
-        return [_cart_item_payload(db, item) for item in items]
+        return [_cart_item_payload(db, item, user_id) for item in items]
 
     def add_item(self, db: Session, user_id: str, product_id: str, quantity: int, live_session_id: str | None = None) -> list[dict]:
         product = db.get(Product, product_id)

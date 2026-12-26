@@ -6,6 +6,7 @@ from app.models.product import Product
 from app.models.cart import Cart, CartItem
 from app.models.order import Order, OrderItem
 from app.models.payment import Payment
+from app.models.notification import Notification
 from app.models.live_session import LiveSession
 from app.models.live_session import LiveChatMessage
 from app.models.stall_visit import StallVisit
@@ -30,6 +31,7 @@ __all__ = [
     "Order",
     "OrderItem",
     "Payment",
+    "Notification",
     "LiveSession",
     "LiveChatMessage",
     "StallVisit",

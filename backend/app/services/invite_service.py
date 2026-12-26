@@ -15,6 +15,7 @@ from app.models.vendor_exhibition_request import VendorExhibitionRequest
 from app.models.vendor_invite import VendorInvite
 from app.services.auth_context import auth_secret
 from app.services.db_data_service import generate_stalls_for_exhibition, now_utc, status_payload, to_iso
+from app.services.notification_service import notify_vendor
 from app.services.otp_service import normalize_phone
 
 
@@ -112,11 +113,14 @@ def set_up_stalls(db: Session, exhibition_id: str, vendor_ids: list[str], admin_
     for vendor in accepted:
         invite = invites.get(vendor.id)
         if invite is None:
-            db.add(VendorInvite(id=new_invite_id(), exhibition_id=exhibition_id, vendor_id=vendor.id, created_at=now))
+            invite = VendorInvite(id=new_invite_id(), exhibition_id=exhibition_id, vendor_id=vendor.id, created_at=now)
+            db.add(invite)
         else:
             # Removed from a stall earlier and now back: start again with a new link.
             invite.id = new_invite_id()
             invite.sent_at = invite.opened_at = invite.completed_at = None
+        # Only the id is saved, so a copy of the database holds no working links.
+        notify_vendor(db, vendor.id, "stall", f"Set up your stall for {exhibition.title}", f"/join/{invite.id}", "Add your photos and prices, then open your stall. It takes a few minutes.")
     db.commit()
     return {"added": len(accepted), "skipped": skipped}
 

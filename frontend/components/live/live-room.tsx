@@ -249,7 +249,7 @@ export function LiveRoom({ stallId }: { stallId: string }) {
         return false;
       }
       if (!currentUser) {
-        addLocalItem({ id: product.id, title: product.title, price: product.price, quantity: itemQuantity, vendorName, image: productImage(product), vendorId: product.vendorId, stallId: product.stallId });
+        addLocalItem({ id: product.id, title: product.title, price: product.price, quantity: itemQuantity, vendorName, image: productImage(product), vendorId: product.vendorId, stallId: product.stallId, deliveryCharge: product.courierCharge ?? 0, liveSessionId: liveSessionId || liveSession.id || undefined });
         if (shouldOpenCart) openCart();
         return true;
       }

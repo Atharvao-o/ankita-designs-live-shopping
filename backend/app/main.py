@@ -16,6 +16,7 @@ from app.routes import (
     live_sessions,
     live_chat,
     livekit,
+    notifications,
     orders,
     products,
     settings as public_settings,
@@ -114,6 +115,7 @@ app.include_router(products.router)
 app.include_router(cart.router)
 app.include_router(checkout.router)
 app.include_router(orders.router)
+app.include_router(notifications.router)
 app.include_router(livekit.router)
 app.include_router(live_sessions.router)
 app.include_router(live_chat.router)

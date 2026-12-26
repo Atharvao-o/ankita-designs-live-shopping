@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AppBrand } from "@/components/ui/app-primitives";
@@ -43,8 +44,11 @@ export function AuthFooter({ children }: { children: ReactNode }) {
   return <div className="mt-6 grid justify-items-center border-t border-border pt-4 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
-export function AuthTextLink({ href, children, ...props }: { href: string; children: ReactNode; "data-tour-id"?: string }) {
-  return <Link {...props} href={href} className={authLinkClass}>{children}</Link>;
+/** Links between the login and sign-up pages keep the page to return to afterwards. */
+export function AuthTextLink({ href, className = authLinkClass, children, ...props }: { href: string; className?: string; children: ReactNode; "data-tour-id"?: string }) {
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => setNext(safeNextPath()), []);
+  return <Link {...props} href={next ? `${href}${href.includes("?") ? "&" : "?"}next=${encodeURIComponent(next)}` : href} className={className}>{children}</Link>;
 }
 
 /** The page to return to after login. Only paths on this site are allowed. */

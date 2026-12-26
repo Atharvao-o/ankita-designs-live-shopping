@@ -138,6 +138,7 @@ export interface Product {
   price: number;
   compareAtPrice: number;
   images: string[];
+  courierCharge?: number | null;
   stock: number;
   status: "active" | "inactive";
   offerCode?: string;
@@ -202,6 +203,9 @@ export interface CartItem {
   originalPrice?: number | null;
   discountAmount?: number;
   bargainDealId?: string | null;
+  deliveryCharge?: number;
+  /** The live a guest added this from, so an agreed price still applies after they log in. */
+  liveSessionId?: string;
   quantity: number;
   vendorName: string;
   image: string;
@@ -234,6 +238,7 @@ export interface Order {
   commissionAmount?: number;
   vendorPayoutAmount?: number;
   paymentStatus: "pending" | "paid" | "failed";
+  paymentMethod?: string | null;
   orderStatus: "placed" | "accepted" | "packing" | "shipped" | "delivered" | "fulfilled" | "cancelled";
   createdAt: string;
   shippingAddress?: string | null;
@@ -247,6 +252,18 @@ export interface Order {
   items: OrderItem[];
   vendorName: string;
   estimatedDelivery: string;
+  /** Right after checkout: every order it made, one per vendor. */
+  orders?: Order[];
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  isNew: boolean;
 }
 
 export interface LiveSession {

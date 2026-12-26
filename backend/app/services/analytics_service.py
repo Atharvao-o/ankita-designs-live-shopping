@@ -18,6 +18,7 @@ from app.services.db_data_service import (
     serialize_stall,
     serialize_vendor,
     serialize_vendor_request,
+    to_iso,
 )
 
 
@@ -265,7 +266,7 @@ class AnalyticsService:
                 "title": "Vendor participation request",
                 "description": f"{vendor.display_name if vendor else 'Vendor'} requested {exhibition.title if exhibition else 'an exhibition'}",
                 "status": request.status,
-                "createdAt": request.requested_at.isoformat() if request.requested_at else None,
+                "createdAt": to_iso(request.requested_at),
                 "href": "/admin/vendors",
             })
         for order in db.scalars(select(Order).order_by(Order.created_at.desc()).limit(3)).all():
@@ -275,7 +276,7 @@ class AnalyticsService:
                 "title": "Order received",
                 "description": f"Order {order.id} is {order.order_status}",
                 "status": order.payment_status,
-                "createdAt": order.created_at.isoformat() if order.created_at else None,
+                "createdAt": to_iso(order.created_at),
                 "href": "/admin/orders",
             })
         for session in db.scalars(
@@ -291,7 +292,7 @@ class AnalyticsService:
                 "title": "Live session active",
                 "description": f"{vendor.display_name if vendor else 'Vendor'} is live",
                 "status": session.status,
-                "createdAt": session.started_at.isoformat() if session.started_at else None,
+                "createdAt": to_iso(session.started_at),
                 "href": "/admin/exhibitions",
             })
         recent_activities.sort(key=lambda item: item.get("createdAt") or "", reverse=True)

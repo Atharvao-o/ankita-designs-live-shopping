@@ -114,8 +114,10 @@ function postFromProduct(product: Product, stalls: Stall[]): SocialPost {
   };
 }
 
-function postFromVendorPost(post: VendorPost): SocialPost {
+function postFromVendorPost(post: VendorPost, stalls: Stall[]): SocialPost {
   const product = post.product ?? null;
+  const vendorStalls = stalls.filter((item) => item.vendorId === post.vendorId);
+  const stall = vendorStalls.find(isStallLive) ?? vendorStalls.find((item) => item.id === (post.stallId || product?.stallId)) ?? vendorStalls[0];
   const mediaUrl = post.thumbnailUrl || post.mediaUrls[0] || product?.images?.[0] || "/products/product-placeholder.png";
   return {
     id: post.id,
@@ -124,7 +126,8 @@ function postFromVendorPost(post: VendorPost): SocialPost {
     vendorName: post.vendor?.displayName || "Vendor",
     vendorSlug: post.vendor?.slug || slugify(post.vendorId),
     vendorId: post.vendorId,
-    stallId: post.stallId || product?.stallId || null,
+    stallId: stall?.id || post.stallId || product?.stallId || null,
+    stall,
     caption: post.caption,
     mediaUrl,
     postType: post.postType,
@@ -158,7 +161,7 @@ export function useSocialShoppingData(limitProducts = 30) {
         const cataloguePosts = shuffleList(activeProducts)
           .filter((product) => !linkedProductIds.has(product.id))
           .map((product) => postFromProduct(product, stalls));
-        const posts = shuffleList([...realPosts.map(postFromVendorPost), ...cataloguePosts]);
+        const posts = shuffleList([...realPosts.map((post) => postFromVendorPost(post, stalls)), ...cataloguePosts]);
         setData({ products, stalls, exhibitions, posts, realPosts });
         setNextCursor(feedResult.status === "fulfilled" ? feedResult.value.nextCursor ?? null : null);
         setError(
@@ -186,7 +189,7 @@ export function useSocialShoppingData(limitProducts = 30) {
         return {
           ...current,
           realPosts: [...current.realPosts, ...newRealPosts],
-          posts: [...current.posts, ...newRealPosts.map(postFromVendorPost)]
+          posts: [...current.posts, ...newRealPosts.map((post) => postFromVendorPost(post, current.stalls))]
         };
       });
       setNextCursor(response.nextCursor ?? null);
@@ -267,13 +270,13 @@ export function FeedCard({ post }: { post: SocialPost }) {
   const toggleLike = () =>
     act("like", path, async () => {
       if (!viewPost.realPostId) return;
-      setViewPost(postFromVendorPost(viewPost.likedByMe ? await unlikePost(viewPost.realPostId) : await likePost(viewPost.realPostId)));
+      setViewPost(postFromVendorPost(viewPost.likedByMe ? await unlikePost(viewPost.realPostId) : await likePost(viewPost.realPostId), viewPost.stall ? [viewPost.stall] : []));
     });
 
   const toggleSave = () =>
     act("save", path, async () => {
       if (viewPost.realPostId) {
-        setViewPost(postFromVendorPost(viewPost.savedByMe ? await unsavePost(viewPost.realPostId) : await savePost(viewPost.realPostId)));
+        setViewPost(postFromVendorPost(viewPost.savedByMe ? await unsavePost(viewPost.realPostId) : await savePost(viewPost.realPostId), viewPost.stall ? [viewPost.stall] : []));
       } else if (product) {
         await (viewPost.savedByMe ? unsaveProduct(product.id) : saveProduct(product.id));
         setViewPost((current) => ({ ...current, savedByMe: !current.savedByMe }));
@@ -385,7 +388,8 @@ export function useAddToCart(onError: (message: string) => void) {
         vendorName,
         image: product.images[0] || "/products/product-placeholder.png",
         vendorId: product.vendorId,
-        stallId: product.stallId
+        stallId: product.stallId,
+        deliveryCharge: product.courierCharge ?? 0
       });
       openCart();
       return;
@@ -494,20 +498,19 @@ export function FeedSidebar({ stalls, exhibitions }: { stalls: Stall[]; exhibiti
 }
 
 export function PostDetailView({ postId }: { postId: string }) {
-  const [post, setPost] = useState<VendorPost | null>(null);
+  const [socialPost, setSocialPost] = useState<SocialPost | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    getPostById(postId)
-      .then((response) => active && setPost(response))
+    // Stalls only add "Watch live" and the shop logo, so the post still opens without them.
+    Promise.all([getPostById(postId), getPublicStalls().catch(() => [])])
+      .then(([post, stalls]) => active && setSocialPost(postFromVendorPost(post, stalls)))
       .catch((errorValue) => active && setError(isApiNotFoundError(errorValue) ? "This post may have been removed, or the link is wrong." : "Check your connection and reload the page."));
     return () => {
       active = false;
     };
   }, [postId]);
-
-  const socialPost = useMemo(() => (post ? postFromVendorPost(post) : null), [post]);
 
   return (
     <ShopperShell back={{ href: "/explore", label: "Explore" }}>
@@ -666,7 +669,7 @@ export function VendorProfileView({ vendorSlug }: { vendorSlug: string }) {
       .then(([profileResponse, postResponse, productResponse, stallResponse]) => {
         if (!active) return;
         setProfile(profileResponse);
-        setPosts(postResponse.map(postFromVendorPost));
+        setPosts(postResponse.map((post) => postFromVendorPost(post, stallResponse)));
         setProducts(productResponse);
         setStalls(stallResponse);
       })

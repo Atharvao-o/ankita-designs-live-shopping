@@ -7,13 +7,15 @@ from sqlalchemy.orm import Session
 from app.models.order import Order, OrderItem
 from app.models.payment import Payment
 from app.models.product import Product
+from app.models.user import User
 from app.models.vendor import Vendor
 from app.services.bargain_service import active_deal_for_product
 from app.services.db_data_service import now_utc, serialize_order
+from app.services.notification_service import notify_admins, notify_vendor
 
 
 class OrderService:
-    def create_order(
+    def create_orders(
         self,
         db: Session,
         items: list[dict],
@@ -21,26 +23,13 @@ class OrderService:
         user_id: str,
         shipping_address: str | None = None,
         shipping_map_url: str | None = None,
-    ) -> Order:
+        expected_total: int | None = None,
+    ) -> list[Order]:
+        """One order per vendor, because each vendor packs, sends and gets paid for their own parcel."""
         if not items:
             raise HTTPException(status_code=400, detail={"code": "VALIDATION_ERROR", "message": "Checkout requires at least one product."})
-        order = Order(
-            id=f"AEV-{str(uuid4())[:8].upper()}",
-            user_id=user_id,
-            total_amount=0,
-            discount_amount=0,
-            payment_status="pending",
-            order_status="placed",
-            shipping_address=(shipping_address or "").strip()[:1000] or None,
-            shipping_map_url=(shipping_map_url or "").strip()[:1000] or None,
-            created_at=now_utc(),
-        )
-        db.add(order)
-
-        total = 0
-        courier_total = 0
-        commission_total = 0
-        created_items = 0
+        orders: dict[str, Order] = {}
+        contents: dict[str, list[str]] = {}
         for item in items:
             product_id = str(item.get("product_id") or "").strip()
             quantity = int(item.get("quantity") or 1)
@@ -54,45 +43,80 @@ class OrderService:
                 raise HTTPException(status_code=403, detail={"code": "VENDOR_NOT_APPROVED", "message": "Vendor is not approved for selling."})
             if product.stock < quantity:
                 raise HTTPException(status_code=400, detail={"code": "OUT_OF_STOCK", "message": f"{product.title} is out of stock."})
+            order = orders.get(vendor.id)
+            if order is None:
+                order = orders[vendor.id] = Order(
+                    id=f"AEV-{str(uuid4())[:8].upper()}",
+                    user_id=user_id,
+                    total_amount=0,
+                    courier_charge=0,
+                    gst_amount=0,
+                    commission_amount=0,
+                    vendor_payout_amount=0,
+                    discount_amount=0,
+                    payment_status="pending",
+                    order_status="placed",
+                    shipping_address=(shipping_address or "").strip()[:1000] or None,
+                    shipping_map_url=(shipping_map_url or "").strip()[:1000] or None,
+                    created_at=now_utc(),
+                )
+                db.add(order)
+                db.flush()
             deal = active_deal_for_product(db, user_id=user_id, product_id=product.id)
             unit_price = int(deal.agreed_price) if deal else int(product.price)
             line_total = unit_price * quantity
-            courier_total += int(product.courier_charge or 0)
-            commission_total += int(line_total * float(vendor.commission_rate or 0) / 100)
+            courier = int(product.courier_charge or 0)
+            commission = int(line_total * float(vendor.commission_rate or 0) / 100)
             product.stock -= quantity
             db.add(OrderItem(
                 id=str(uuid4()),
                 order_id=order.id,
-                vendor_id=product.vendor_id,
+                vendor_id=vendor.id,
                 product_id=product.id,
                 quantity=quantity,
                 unit_price=unit_price,
                 total_price=line_total,
             ))
-            total += line_total
-            created_items += 1
+            order.courier_charge += courier
+            order.commission_amount += commission
+            order.vendor_payout_amount += line_total - commission
+            order.total_amount += line_total + courier
+            contents.setdefault(vendor.id, []).append(f"{product.title} × {quantity}")
             if deal:
                 deal.status = "used"
                 deal.used_order_id = order.id
 
-        if created_items == 0:
-            raise HTTPException(status_code=400, detail={"code": "PRODUCT_NOT_FOUND", "message": "No valid in-stock products were found for checkout."})
-        order.courier_charge = courier_total
-        order.gst_amount = 0
-        order.commission_amount = commission_total
-        order.vendor_payout_amount = total - commission_total
-        order.total_amount = total + courier_total
-        db.add(Payment(
-            id=f"payment-{order.id}",
-            order_id=order.id,
-            provider=payment_method.lower(),
-            provider_payment_id=f"pending-{order.id}",
-            amount=order.total_amount,
-            status=order.payment_status,
-            created_at=order.created_at,
-        ))
+        total = int(sum(order.total_amount for order in orders.values()))
+        if expected_total is not None and expected_total != total:
+            db.rollback()
+            raise HTTPException(status_code=409, detail={"code": "TOTAL_CHANGED", "message": f"A price changed, so your total is now ₹{total}. Check it, then place your order again."})
+        customer = db.get(User, user_id)
+        for vendor_id, order in orders.items():
+            db.add(Payment(
+                id=f"payment-{order.id}",
+                order_id=order.id,
+                provider=payment_method.lower(),
+                provider_payment_id=f"pending-{order.id}",
+                amount=order.total_amount,
+                status=order.payment_status,
+                created_at=order.created_at,
+            ))
+            title = f"New order from {customer.name}"
+            notify_vendor(db, vendor_id, "order", title, "/vendor/orders", ", ".join(contents[vendor_id]))
+            notify_admins(db, "order", title, "/admin/orders", ", ".join(contents[vendor_id]))
         db.commit()
-        db.refresh(order)
+        return list(orders.values())
+
+    def set_paid(self, db: Session, order_id: str, paid: bool) -> Order:
+        order = db.get(Order, order_id)
+        if order is None:
+            raise HTTPException(status_code=404, detail={"code": "ORDER_NOT_FOUND", "message": "Order not found."})
+        if paid and order.order_status == "cancelled":
+            raise HTTPException(status_code=409, detail={"code": "ORDER_CANCELLED", "message": "A cancelled order can't be marked as paid."})
+        order.payment_status = "paid" if paid else "pending"
+        for payment in db.scalars(select(Payment).where(Payment.order_id == order.id)).all():
+            payment.status = order.payment_status
+        db.commit()
         return order
 
     def get_order(self, db: Session, order_id: str) -> Order | None:

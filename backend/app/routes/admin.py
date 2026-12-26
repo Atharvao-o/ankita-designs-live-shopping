@@ -15,12 +15,15 @@ from app.models.user import User
 from app.models.vendor import Vendor
 from app.models.vendor_exhibition_request import VendorExhibitionRequest
 from app.schemas.admin import AdminAnalyticsResponse, AdminDashboardResponse
-from app.schemas.order import OrderResponse
+from app.schemas.order import OrderPaymentUpdateRequest, OrderResponse
 from app.schemas.stall import StallResponse
 from app.schemas.vendor import VendorResponse
 from app.services.analytics_service import analytics_service
 from app.services.auth_context import current_user_from_request
 from app.services.email_verification_service import send_vendor_correction_email
+from app.services.notification_service import notify_vendor
+from app.services.order_service import order_service
+from app.services.subscription_service import parse_datetime
 from app.services.db_data_service import (
     VALID_EXHIBITION_STATUSES,
     generate_stalls_for_exhibition,
@@ -132,7 +135,7 @@ def tutorial_setting_enabled(db: Session) -> bool:
 
 
 def parse_datetime_or_default(value: str | None, fallback: datetime) -> datetime:
-    return datetime.fromisoformat(value) if value else fallback
+    return parse_datetime(value) if value else fallback
 
 
 def get_exhibition_or_404(db: Session, exhibition_id: str) -> Exhibition:
@@ -284,10 +287,12 @@ def accept_admin_exhibition_vendor_request(
     payload: VendorRequestReview | None = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    get_exhibition_or_404(db, exhibition_id)
+    exhibition = get_exhibition_or_404(db, exhibition_id)
     request = db.get(VendorExhibitionRequest, request_id)
     if request is None or request.exhibition_id != exhibition_id:
         raise HTTPException(status_code=404, detail={"code": "VENDOR_REQUEST_NOT_FOUND", "message": "Vendor request not found."})
+    if request.status != "accepted":
+        notify_vendor(db, request.vendor_id, "approval", f"You're in {exhibition.title}", "/vendor/exhibitions", "The organiser accepted your request. We'll tell you when your stall is ready.")
     request.status = "accepted"
     request.admin_note = payload.admin_note if payload and payload.admin_note is not None else request.admin_note
     request.reviewed_at = now_utc()
@@ -304,12 +309,15 @@ def deny_admin_exhibition_vendor_request(
     payload: VendorRequestReview | None = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    get_exhibition_or_404(db, exhibition_id)
+    exhibition = get_exhibition_or_404(db, exhibition_id)
     request = db.get(VendorExhibitionRequest, request_id)
     if request is None or request.exhibition_id != exhibition_id:
         raise HTTPException(status_code=404, detail={"code": "VENDOR_REQUEST_NOT_FOUND", "message": "Vendor request not found."})
+    newly_denied = request.status != "denied"
     request.status = "denied"
     request.admin_note = payload.admin_note or payload.reason if payload else request.admin_note
+    if newly_denied:
+        notify_vendor(db, request.vendor_id, "declined", f"Your request to join {exhibition.title} wasn't accepted", "/vendor/exhibitions", request.admin_note or "")
     request.reviewed_at = now_utc()
     request.reviewed_by_admin_id = "admin-1"
     db.commit()
@@ -320,8 +328,8 @@ def deny_admin_exhibition_vendor_request(
 @router.post("/exhibitions/{exhibition_id}/schedule")
 def schedule_admin_exhibition(exhibition_id: str, payload: ExhibitionScheduleRequest, db: Session = Depends(get_db)) -> dict:
     exhibition = get_exhibition_or_404(db, exhibition_id)
-    start_at = datetime.fromisoformat(payload.start_at)
-    end_at = datetime.fromisoformat(payload.end_at)
+    start_at = parse_datetime(payload.start_at)
+    end_at = parse_datetime(payload.end_at)
     validate_schedule(start_at, end_at)
     exhibition.start_at = start_at
     exhibition.end_at = end_at
@@ -421,6 +429,11 @@ def get_admin_orders(db: Session = Depends(get_db)) -> list[dict]:
     return [serialize_order(db, order) for order in orders]
 
 
+@router.patch("/orders/{order_id}/payment", response_model=OrderResponse)
+def update_admin_order_payment(order_id: str, payload: OrderPaymentUpdateRequest, db: Session = Depends(get_db)) -> dict:
+    return serialize_order(db, order_service.set_paid(db, order_id, payload.paid))
+
+
 @router.get("/vendors", response_model=list[VendorResponse])
 def get_admin_vendors(db: Session = Depends(get_db)) -> list[dict]:
     vendors = db.scalars(select(Vendor).order_by(Vendor.created_at.desc())).all()
@@ -461,6 +474,7 @@ def request_vendor_corrections(vendor_id: str, payload: VendorCorrectionRequest,
 
     send_vendor_correction_email(vendor.email, vendor.display_name or vendor.business_name, reason)
     vendor.status = "changes_requested"
+    notify_vendor(db, vendor.id, "declined", "Your application needs a few changes", "/vendor/application", reason)
     vendor.rejection_reason = None
     vendor.correction_reason = reason
     vendor.correction_requested_at = now_utc()
@@ -579,6 +593,7 @@ def assign_vendor_to_stall(stall_id: str, payload: AssignVendorRequest, db: Sess
     stall.status = "assigned"
     stall.assigned_at = now_utc()
     stall.updated_at = now_utc()
+    notify_vendor(db, vendor.id, "stall", "Your stall is ready", "/vendor/stall", f"You have stall {stall.stall_code or stall.name}. Add your pictures and products.")
     db.commit()
     db.refresh(stall)
     return serialize_stall(db, stall)
@@ -602,6 +617,7 @@ def set_vendor_status(vendor_id: str, status: str, db: Session, reason: str | No
     vendor = db.get(Vendor, vendor_id)
     if vendor is None:
         raise HTTPException(status_code=404, detail={"code": "VENDOR_NOT_FOUND", "message": "Vendor not found."})
+    newly_set = vendor.status != status
     vendor.status = status
     vendor.updated_at = now_utc()
     if status == "approved":
@@ -610,6 +626,10 @@ def set_vendor_status(vendor_id: str, status: str, db: Session, reason: str | No
         vendor.rejection_reason = None
     if status == "rejected":
         vendor.rejection_reason = reason or "Rejected by admin."
+    if newly_set and status == "approved":
+        notify_vendor(db, vendor.id, "approval", "You're approved to sell", "/vendor", "Open your overview to see what to do next.")
+    elif newly_set:
+        notify_vendor(db, vendor.id, "declined", "Your application wasn't approved", "/vendor", reason or "")
     db.commit()
     db.refresh(vendor)
     return serialize_vendor(vendor)

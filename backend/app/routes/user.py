@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services.auth_context import current_user_from_request
-from app.services.db_data_service import serialize_order
+from app.services.db_data_service import serialize_order, to_iso
 from app.services.order_service import order_service
 
 router = APIRouter(prefix="/user", tags=["user"])
@@ -45,8 +45,8 @@ def _serialize_onboarding(user) -> dict:
         "completedRoles": _read_roles(user.onboarding_completed_roles),
         "skippedRoles": _read_roles(user.onboarding_skipped_roles),
         "version": user.onboarding_version or "v1",
-        "completedAt": user.onboarding_completed_at.isoformat() if user.onboarding_completed_at else None,
-        "skippedAt": user.onboarding_skipped_at.isoformat() if user.onboarding_skipped_at else None,
+        "completedAt": to_iso(user.onboarding_completed_at),
+        "skippedAt": to_iso(user.onboarding_skipped_at),
     }
 
 

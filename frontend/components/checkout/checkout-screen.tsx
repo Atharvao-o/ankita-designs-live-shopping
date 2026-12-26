@@ -9,7 +9,7 @@ import { PageHeading, ShopperShell } from "@/components/layout/shopper-shell";
 import { AppImage } from "@/components/ui/app-image";
 import { AppEmptyState, AppLoadingState, Notice } from "@/components/ui/app-primitives";
 import { buttonStyles } from "@/components/ui/button";
-import { createOrder } from "@/lib/api";
+import { ApiRequestError, createOrder, getCart } from "@/lib/api";
 import { useExpoStore } from "@/lib/cart-store";
 import { cn, formatPrice } from "@/lib/utils";
 
@@ -70,6 +70,9 @@ export function CheckoutScreen() {
       clearCart();
       router.push("/success");
     } catch (requestError) {
+      if (requestError instanceof ApiRequestError && requestError.code === "TOTAL_CHANGED") {
+        await getCart().then(useExpoStore.getState().setCartItems, () => undefined);
+      }
       setError(requestError instanceof Error ? requestError.message : "Could not place your order.");
       setProcessing(false);
     }

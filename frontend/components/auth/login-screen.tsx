@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Smartphone } from "lucide-react";
@@ -149,10 +148,10 @@ export function LoginScreen() {
       <div className="grid gap-3">
         {googleClientId ? <div ref={googleButtonRef} className="flex min-h-11 w-full justify-center" aria-busy={isGoogleSubmitting} /> : null}
         {googleError ? <Notice tone="error">{googleError}</Notice> : null}
-        <Link href="/login/otp" className={buttonStyles("secondary", "min-h-12 w-full gap-2")}>
+        <AuthTextLink href="/login/otp" className={buttonStyles("secondary", "min-h-12 w-full gap-2")}>
           <Smartphone className="h-4 w-4" aria-hidden />
           Log in with your phone
-        </Link>
+        </AuthTextLink>
       </div>
       <AuthFooter>
         <AuthTextLink href="/register" data-tour-id="landing-register-button">New here? Create an account</AuthTextLink>

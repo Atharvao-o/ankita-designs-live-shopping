@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   BarChart3,
+  Bell,
   Boxes,
   CalendarClock,
   CalendarDays,
@@ -29,6 +30,7 @@ import { VendorBottomNav } from "@/components/mobile/mobile-bottom-nav";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AppBrand } from "@/components/ui/app-primitives";
 import { useExpoStore } from "@/lib/cart-store";
+import { refreshUnread, useUnread } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 type WorkspaceRole = "admin" | "vendor";
@@ -36,7 +38,7 @@ type NavItem = { label: string; href: string; icon: LucideIcon; tourId?: string 
 
 const navGroups: Record<WorkspaceRole, Array<{ title?: string; items: NavItem[] }>> = {
   admin: [
-    { items: [{ label: "Overview", href: "/admin", icon: LayoutDashboard }] },
+    { items: [{ label: "Overview", href: "/admin", icon: LayoutDashboard }, { label: "Notifications", href: "/admin/notifications", icon: Bell }] },
     {
       title: "Events",
       items: [
@@ -64,7 +66,7 @@ const navGroups: Record<WorkspaceRole, Array<{ title?: string; items: NavItem[] 
     }
   ],
   vendor: [
-    { items: [{ label: "Overview", href: "/vendor", icon: LayoutDashboard }] },
+    { items: [{ label: "Overview", href: "/vendor", icon: LayoutDashboard }, { label: "Notifications", href: "/vendor/notifications", icon: Bell }] },
     {
       title: "Sell",
       items: [
@@ -98,6 +100,24 @@ const roleLabel: Record<WorkspaceRole, string> = { admin: "Admin", vendor: "Vend
 /** The one layout for every vendor and admin page. Each page supplies its own h1. */
 export function RoleShell({ role, children }: { role: WorkspaceRole; children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const signedIn = useExpoStore((state) => state.currentUser?.role === role);
+  const unread = useUnread((state) => state.unread);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    // Hidden tabs don't ask, so hundreds of open dashboards stay cheap.
+    const check = () => {
+      if (!document.hidden) void refreshUnread();
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [signedIn]);
+
   const menuRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -126,6 +146,10 @@ export function RoleShell({ role, children }: { role: WorkspaceRole; children: R
               <Menu className="h-5 w-5" aria-hidden />
             </button>
             <AppBrand compact context={roleLabel[role]} href={`/${role}`} className="flex-1" />
+            <Link href={`/${role}/notifications`} className="app-icon-button relative" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}>
+              <Bell className="h-5 w-5" aria-hidden />
+              <UnreadCount className="absolute right-0 top-0" />
+            </Link>
             <ThemeToggle />
           </header>
           <main className={cn(role === "vendor" ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10" : "pb-10")}>{children}</main>
@@ -145,6 +169,11 @@ export function RoleShell({ role, children }: { role: WorkspaceRole; children: R
       </div>
     </ProtectedRoute>
   );
+}
+
+function UnreadCount({ className }: { className?: string }) {
+  const unread = useUnread((state) => state.unread);
+  return unread ? <span className={cn("grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-bold tabular-nums text-primary-foreground", className)}>{unread > 99 ? "99+" : unread}<span className="sr-only"> new</span></span> : null;
 }
 
 function WorkspaceSidebar({ role, onNavigate, className }: { role: WorkspaceRole; onNavigate?: () => void; className?: string }) {
@@ -167,6 +196,7 @@ function WorkspaceSidebar({ role, onNavigate, className }: { role: WorkspaceRole
                 <Link key={href} href={href} data-tour-id={tourId} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(linkClass, active ? "bg-secondary text-secondary-foreground" : "text-foreground hover:bg-muted")}>
                   <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "" : "text-muted-foreground")} aria-hidden />
                   {label}
+                  {href.endsWith("/notifications") ? <UnreadCount className="ml-auto" /> : null}
                 </Link>
               );
             })}

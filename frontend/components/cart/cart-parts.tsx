@@ -3,17 +3,16 @@
 import { useEffect, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { AppImage } from "@/components/ui/app-image";
-import { deleteCartItem, getCart, updateCartItem } from "@/lib/api";
+import { deleteCartItem, getCart, mergeGuestCart, updateCartItem } from "@/lib/api";
 import { useExpoStore } from "@/lib/cart-store";
 import type { CartItem } from "@/lib/types";
 import { formatPrice } from "@/lib/utils";
 
-/** Display only: the server works out the real total when the order is placed. */
+/** The same sum the server does when the order is placed: delivery is charged once per product. */
 export function cartTotals(cart: CartItem[]) {
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discount = Math.min(100, subtotal);
-  const delivery = subtotal > 0 ? 49 : 0;
-  return { subtotal, discount, delivery, total: subtotal - discount + delivery };
+  const delivery = cart.reduce((sum, item) => sum + (item.deliveryCharge ?? 0), 0);
+  return { subtotal, delivery, total: subtotal + delivery };
 }
 
 /** Cart contents plus the actions that change it. Guests change the local cart, members the server's. */
@@ -32,11 +31,12 @@ export function useCart(active = true) {
       return;
     }
     let current = true;
-    getCart()
-      .then((items) => {
+    mergeGuestCart()
+      .then(async (notMoved) => {
+        const items = await getCart();
         if (!current) return;
         setCartItems(items);
-        setError("");
+        setError(notMoved);
       })
       .catch((requestError) => {
         if (current) setError(requestError instanceof Error ? requestError.message : "Could not load cart.");
@@ -109,13 +109,12 @@ export function CartLine({ item, onQuantity, onRemove }: { item: CartItem; onQua
 }
 
 export function OrderTotals({ cart }: { cart: CartItem[] }) {
-  const { subtotal, discount, delivery, total } = cartTotals(cart);
+  const { subtotal, delivery, total } = cartTotals(cart);
   const row = "flex justify-between gap-4 text-sm text-muted-foreground";
   return (
     <dl className="grid gap-2.5">
       <div className={row}><dt>Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>
-      {discount ? <div className={row}><dt>Live offer (LIVE100)</dt><dd className="font-semibold text-success">−{formatPrice(discount)}</dd></div> : null}
-      <div className={row}><dt>Delivery</dt><dd>{formatPrice(delivery)}</dd></div>
+      <div className={row}><dt>Delivery</dt><dd>{delivery ? formatPrice(delivery) : "Free"}</dd></div>
       <div className="flex justify-between gap-4 border-t border-border pt-3 text-lg font-bold text-foreground"><dt>Total</dt><dd>{formatPrice(total)}</dd></div>
     </dl>
   );

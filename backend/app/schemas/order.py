@@ -26,6 +26,7 @@ class OrderResponse(BaseModel):
     commissionAmount: int | None = None
     vendorPayoutAmount: int | None = None
     paymentStatus: str
+    paymentMethod: str | None = None
     orderStatus: str
     createdAt: str
     shippingAddress: str | None = None
@@ -39,6 +40,16 @@ class OrderResponse(BaseModel):
     items: list[OrderItemResponse]
     vendorName: str
     estimatedDelivery: str
+
+
+class CheckoutResponse(OrderResponse):
+    """The first order, plus every order this checkout made: one per vendor."""
+
+    orders: list[OrderResponse]
+
+
+class OrderPaymentUpdateRequest(BaseModel):
+    paid: bool
 
 
 class VendorOrderStatusUpdateRequest(BaseModel):

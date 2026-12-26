@@ -63,6 +63,8 @@ type ExpoStore = {
   currentUser: User | null;
   selectedAvatarId: string | null;
   cart: CartItem[];
+  /** Added before logging in, and still to be moved to the account. */
+  guestCart: CartItem[];
   isCartOpen: boolean;
   lastOrder: Order | null;
   orders: Order[];
@@ -121,6 +123,7 @@ export const useExpoStore = create<ExpoStore>()(
       currentUser: null,
       selectedAvatarId: null,
       cart: [],
+      guestCart: [],
       isCartOpen: false,
       lastOrder: null,
       orders: [],
@@ -129,10 +132,17 @@ export const useExpoStore = create<ExpoStore>()(
       chatMessages: [],
       authToken: null,
       currentVendor: null,
-  setCurrentUser: (user, token = null, vendor = null) => set({ currentUser: user, authToken: token, currentVendor: vendor, selectedAvatarId: user?.avatar ?? null }),
+      setCurrentUser: (user, token = null, vendor = null) =>
+        set((state) => ({
+          currentUser: user,
+          authToken: token,
+          currentVendor: vendor,
+          selectedAvatarId: user?.avatar ?? null,
+          guestCart: user && !state.currentUser ? state.cart : state.guestCart
+        })),
       login: () => ({ ok: false, error: "Use backend login API." }),
       register: () => ({ ok: false, error: "Use backend registration API." }),
-      logout: () => set({ currentUser: null, authToken: null, currentVendor: null, cart: [], isCartOpen: false }),
+      logout: () => set({ currentUser: null, authToken: null, currentVendor: null, cart: [], guestCart: [], isCartOpen: false }),
       createExhibition: (input) => {
         void input;
         throw new Error("Use backend admin exhibition API.");
@@ -162,11 +172,10 @@ export const useExpoStore = create<ExpoStore>()(
             return {
               cart: state.cart.map((entry) =>
                 entry.id === item.id ? { ...entry, quantity: entry.quantity + item.quantity } : entry
-              ),
-              isCartOpen: true
+              )
             };
           }
-          return { cart: [...state.cart, item], isCartOpen: true };
+          return { cart: [...state.cart, item] };
         }),
       setCartItems: (items) => set({ cart: items }),
       updateQuantity: (productId, quantity) =>
@@ -234,7 +243,9 @@ export const useExpoStore = create<ExpoStore>()(
     }),
     {
       name: "ankita-expoverse-store",
-      version: 3
+      version: 3,
+      // An open cart is not remembered, or it would cover the next page after a reload.
+      partialize: (state) => ({ ...state, isCartOpen: false })
     }
   )
 );

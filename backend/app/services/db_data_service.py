@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.exhibition import Exhibition
 from app.models.live_session import LiveChatMessage, LiveSession
 from app.models.order import Order, OrderItem
+from app.models.payment import Payment
 from app.models.product import Product
 from app.models.social import VendorFollow, VendorPost, VendorPublicProfile
 from app.models.stall import Stall
@@ -30,7 +31,8 @@ def to_iso(value: datetime | str | None) -> str | None:
         return None
     if isinstance(value, str):
         return value
-    return value.isoformat()
+    # Saved times are UTC. Without the Z, browsers read them as local time.
+    return value.isoformat() + ("" if value.tzinfo else "Z")
 
 
 def is_live_session_current(session: LiveSession | None) -> bool:
@@ -126,7 +128,7 @@ def status_payload(exhibition: Exhibition) -> dict:
         "exhibition_id": exhibition.id,
         "title": exhibition.title,
         "status": status,
-        "server_time": server_time.isoformat(),
+        "server_time": to_iso(server_time),
         "start_at": to_iso(exhibition.start_at),
         "end_at": to_iso(exhibition.end_at),
         "actual_started_at": to_iso(exhibition.actual_started_at),
@@ -521,6 +523,7 @@ def serialize_order(db: Session, order: Order) -> dict:
         "commissionAmount": as_int(order.commission_amount),
         "vendorPayoutAmount": as_int(order.vendor_payout_amount),
         "paymentStatus": order.payment_status,
+        "paymentMethod": db.scalar(select(Payment.provider).where(Payment.order_id == order.id)),
         "orderStatus": order.order_status,
         "createdAt": to_iso(order.created_at),
         "shippingAddress": order.shipping_address,

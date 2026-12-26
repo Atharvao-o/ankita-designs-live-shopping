@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -14,6 +14,7 @@ from app.models.stall import Stall
 from app.models.subscription import LiveSlot, SubscriptionPlan, VendorSubscription
 from app.models.vendor import Vendor
 from app.services.db_data_service import status_payload, to_iso
+from app.services.notification_service import notify_admins, notify_vendor
 
 
 SUBSCRIPTION_STATUSES = {"pending_payment", "active", "expired", "cancelled", "rejected"}
@@ -31,7 +32,7 @@ def now_utc() -> datetime:
 
 def parse_datetime(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
-        return value.replace(tzinfo=None) if value.tzinfo else value
+        return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
     normalized = value.strip()
     if normalized.endswith("Z"):
         normalized = normalized[:-1] + "+00:00"
@@ -39,7 +40,7 @@ def parse_datetime(value: str | datetime) -> datetime:
         parsed = datetime.fromisoformat(normalized)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "INVALID_DATETIME", "message": "Use ISO date/time values."}) from exc
-    return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+    return parse_datetime(parsed)
 
 
 def money(value: object) -> float:
@@ -181,6 +182,7 @@ def request_vendor_subscription(db: Session, vendor: Vendor, plan_id: str) -> Ve
         rejection_reason=None,
     )
     db.add(subscription)
+    notify_admins(db, "application", f"{vendor.display_name} asked for the {plan.name} plan", "/admin/subscriptions")
     db.commit()
     db.refresh(subscription)
     return subscription
@@ -223,6 +225,7 @@ def approve_vendor_subscription(db: Session, subscription_id: str, admin_id: str
     subscription.payment_status = "verified"
     subscription.starts_at = timestamp
     subscription.ends_at = timestamp + timedelta(days=plan.duration_days)
+    notify_vendor(db, subscription.vendor_id, "approval", f"Your {plan.name} plan is active", "/vendor/subscription")
     subscription.approved_by_admin_id = admin_id
     subscription.rejection_reason = None
     subscription.updated_at = timestamp
@@ -241,6 +244,7 @@ def reject_vendor_subscription(db: Session, subscription_id: str, admin_id: str,
     subscription.payment_status = "rejected"
     subscription.approved_by_admin_id = admin_id
     subscription.rejection_reason = reason.strip()
+    notify_vendor(db, subscription.vendor_id, "declined", "Your plan request wasn't approved", "/vendor/subscription", subscription.rejection_reason)
     subscription.updated_at = now_utc()
     db.commit()
     db.refresh(subscription)
@@ -311,6 +315,7 @@ def request_live_slot(db: Session, vendor: Vendor, payload: object) -> LiveSlot:
         price=price,
     )
     db.add(slot)
+    notify_admins(db, "application", f"{vendor.display_name} asked for a live slot", "/admin/live-slots")
     db.commit()
     db.refresh(slot)
     return slot
@@ -337,6 +342,8 @@ def approve_live_slot(db: Session, slot_id: str, admin_id: str) -> LiveSlot:
     overlap = check_slot_overlap(db, slot.vendor_id, slot.start_time, slot.end_time, exclude_id=slot.id)
     if overlap:
         raise HTTPException(status_code=409, detail={"code": "SLOT_OVERLAP", "message": "This vendor already has an approved slot in that time window."})
+    if slot.status != "approved":
+        notify_vendor(db, slot.vendor_id, "approval", "Your live slot is approved", "/vendor/live-slots", slot.title or "")
     slot.status = "approved"
     slot.payment_status = "not_required" if money(slot.price) == 0 else "verified"
     slot.approved_by_admin_id = admin_id
@@ -356,6 +363,7 @@ def reject_live_slot(db: Session, slot_id: str, admin_id: str, reason: str) -> L
     slot.status = "rejected"
     slot.payment_status = "rejected"
     slot.rejection_reason = reason.strip()
+    notify_vendor(db, slot.vendor_id, "declined", "Your live slot wasn't approved", "/vendor/live-slots", slot.rejection_reason)
     slot.approved_by_admin_id = admin_id
     slot.updated_at = now_utc()
     db.commit()

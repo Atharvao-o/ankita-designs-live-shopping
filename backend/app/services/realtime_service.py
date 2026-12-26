@@ -1,5 +1,6 @@
-from datetime import datetime
 from typing import Any
+
+from app.services.db_data_service import now_utc, to_iso
 
 
 class RealtimeService:
@@ -12,7 +13,7 @@ class RealtimeService:
         envelope = {
             "event": event,
             "payload": payload,
-            "created_at": datetime.now().isoformat(),
+            "created_at": to_iso(now_utc()),
         }
         self.events.append(envelope)
         return envelope

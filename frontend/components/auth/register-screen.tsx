@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock3, Smartphone } from "lucide-react";
@@ -246,10 +245,10 @@ export function RegisterScreen() {
           </div>
         </fieldset>
         {role === "user" ? (
-          <Link href="/register/mobile" className={buttonStyles("secondary", "gap-2")}>
+          <AuthTextLink href="/register/mobile" className={buttonStyles("secondary", "gap-2")}>
             <Smartphone className="h-4 w-4" aria-hidden />
             Sign up with your phone instead
-          </Link>
+          </AuthTextLink>
         ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <AuthField label={role === "vendor" ? "Owner name" : "Full name"} required>

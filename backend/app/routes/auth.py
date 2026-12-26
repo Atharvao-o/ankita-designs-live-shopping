@@ -34,6 +34,8 @@ from app.services.email_verification_service import (
     verify_vendor_email_otp,
 )
 from app.services.otp_service import normalize_phone, phone_variants, request_login_otp, request_registration_otp, verify_login_otp, verify_registration_otp
+from app.services.db_data_service import to_iso
+from app.services.notification_service import notify_admins
 from app.services.password_service import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -47,7 +49,7 @@ def _slugify(value: str) -> str:
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return to_iso(value)
 
 
 def serialize_user(user: User) -> dict:
@@ -434,6 +436,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> dict:
             commission_rate=12,
         )
         db.add(vendor)
+        notify_admins(db, "application", f"{vendor.display_name} wants to sell with you", "/admin/vendors", "Review their application.")
         message = "Vendor registration submitted. Awaiting admin approval."
     db.commit()
     db.refresh(user)
