@@ -10,6 +10,7 @@ from app.models.live_session import LiveSession
 from app.models.live_session import LiveChatMessage
 from app.models.stall_visit import StallVisit
 from app.models.vendor_exhibition_request import VendorExhibitionRequest
+from app.models.vendor_invite import VendorInvite
 from app.models.platform_setting import PlatformSetting
 from app.models.bargain import BargainSession, BargainOffer, BargainDeal
 from app.models.advertisement_banner import AdvertisementBanner
@@ -33,6 +34,7 @@ __all__ = [
     "LiveChatMessage",
     "StallVisit",
     "VendorExhibitionRequest",
+    "VendorInvite",
     "PlatformSetting",
     "BargainSession",
     "BargainOffer",

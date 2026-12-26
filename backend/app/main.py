@@ -12,6 +12,7 @@ from app.routes import (
     checkout,
     exhibitions,
     health,
+    invites,
     live_sessions,
     live_chat,
     livekit,
@@ -121,6 +122,8 @@ app.include_router(user.router)
 app.include_router(vendor.router)
 app.include_router(public_settings.router)
 app.include_router(admin.router)
+app.include_router(invites.admin_router)
+app.include_router(invites.router)
 app.include_router(social.router)
 app.include_router(subscriptions.router)
 

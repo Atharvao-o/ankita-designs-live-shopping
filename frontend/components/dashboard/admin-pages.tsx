@@ -607,7 +607,7 @@ export function AdminVendorsPageContent() {
 
   return (
     <RoleShell role="admin">
-      <WorkspacePage title="Vendors" description="Read each application, then approve it or send it back with a message.">
+      <WorkspacePage title="Vendors" description="Read each application, then approve it or send it back with a message." action={<Link href="/admin/vendors/add" className={buttonStyles("primary")}>Add vendors from a list</Link>}>
         <ActionMessage message={message} error={error} />
         {isLoading && !vendors.length ? (
           <AppLoadingState rows={3} />

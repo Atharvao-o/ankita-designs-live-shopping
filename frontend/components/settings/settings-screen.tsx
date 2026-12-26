@@ -51,7 +51,7 @@ export function SettingsScreen() {
               <section className="app-card p-5 sm:p-6">
                 <h2 className="text-lg font-bold">Your details</h2>
                 <dl className="mt-3 divide-y divide-border text-sm">
-                  {[["Name", currentUser.name], ["Email", currentUser.email], ["Phone", currentUser.phone || "Not added"], ["Account type", currentUser.role === "user" ? "Shopper" : currentUser.role === "vendor" ? "Vendor" : "Admin"]].map(([label, value]) => (
+                  {[["Name", currentUser.name], ["Email", currentUser.email.endsWith(".local") ? "Not added" : currentUser.email], ["Phone", currentUser.phone || "Not added"], ["Account type", currentUser.role === "user" ? "Shopper" : currentUser.role === "vendor" ? "Vendor" : "Admin"]].map(([label, value]) => (
                     <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right font-semibold">{value}</dd></div>
                   ))}
                 </dl>

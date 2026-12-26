@@ -37,7 +37,9 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
 
   const steps = useMemo(() => (activeRole ? getTutorialSteps(activeRole, pathname) : []), [activeRole, pathname]);
   const currentStep = steps[Math.min(currentIndex, Math.max(steps.length - 1, 0))] as TutorialStep | undefined;
-  const isRunning = Boolean(activeRole && currentStep && enabled);
+  // The quick stall setup is its own guide, so the tour waits until the vendor reaches the dashboard.
+  const tourWaits = pathname.startsWith("/join/") || (activeRole === "vendor" && pathname.startsWith("/stalls/"));
+  const isRunning = Boolean(activeRole && currentStep && enabled && !tourWaits);
 
   const markRole = useCallback(
     async (role: TutorialRole, status: "completed" | "skipped") => {

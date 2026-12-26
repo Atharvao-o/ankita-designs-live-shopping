@@ -34,6 +34,7 @@ from app.services.email_verification_service import (
     verify_vendor_email_otp,
 )
 from app.services.otp_service import request_login_otp, request_registration_otp, verify_login_otp, verify_registration_otp
+from app.services.invite_service import invited_vendor_email, vendor_phone
 from app.services.password_service import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -238,6 +239,9 @@ def _validate_registration(payload: RegisterRequest) -> None:
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> dict:
     ensure_bootstrap_admin(db)
     email = payload.email.strip().lower()
+    if "@" not in email:
+        # Vendors added from the admin's list have no email, so they log in with their phone number.
+        email = invited_vendor_email(vendor_phone(email))
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail={"code": "INVALID_CREDENTIALS", "message": "Invalid email or password."})

@@ -1353,3 +1353,58 @@ export function patchAdminAdvertisement(
 export function deleteAdminAdvertisement(bannerId: string): Promise<{ status: "deleted"; id: string }> {
   return request<{ status: "deleted"; id: string }>(`/admin/advertisements/${bannerId}`, { method: "DELETE" });
 }
+
+export type VendorInvite = {
+  id: string;
+  token: string;
+  vendorId: string;
+  shopName: string;
+  phone: string;
+  stallCode: string;
+  products: number;
+  stage: "new" | "sent" | "started" | "ready";
+  sentAt: string | null;
+};
+
+export type InviteDetails = {
+  vendorId: string;
+  shopName: string;
+  category: string;
+  exhibitionTitle: string;
+  stallId: string;
+  stallCode: string;
+  needsLogin: boolean;
+  ready: boolean;
+};
+
+export function addExhibitionVendors(exhibitionId: string, vendors: Array<{ name: string; phone: string; category: string }>): Promise<{
+  added: number;
+  skipped: Array<{ index: number; reason: string }>;
+  invites: VendorInvite[];
+}> {
+  return request(`/admin/exhibitions/${exhibitionId}/vendors`, { method: "POST", body: JSON.stringify({ vendors }) });
+}
+
+export function getExhibitionInvites(exhibitionId: string): Promise<VendorInvite[]> {
+  return request<VendorInvite[]>(`/admin/exhibitions/${exhibitionId}/invites`);
+}
+
+export function markInviteSent(inviteId: string): Promise<{ ok: boolean }> {
+  return request(`/admin/invites/${inviteId}/sent`, { method: "POST" });
+}
+
+export function renewInvite(inviteId: string): Promise<{ ok: boolean }> {
+  return request(`/admin/invites/${inviteId}/renew`, { method: "POST" });
+}
+
+export function getInvite(token: string): Promise<InviteDetails> {
+  return request<InviteDetails>(`/invites/${encodeURIComponent(token)}`);
+}
+
+export function acceptInvite(token: string): Promise<AuthResponse> {
+  return request<AuthResponse>(`/invites/${encodeURIComponent(token)}/accept`, { method: "POST" });
+}
+
+export function openInvitedStall(token: string, payload: { shopName: string; bannerImage: string; vendorLogo: string; password?: string }): Promise<{ ok: boolean; stallId: string }> {
+  return request(`/invites/${encodeURIComponent(token)}/open`, { method: "POST", body: JSON.stringify(payload) });
+}

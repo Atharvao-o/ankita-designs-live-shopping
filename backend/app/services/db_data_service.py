@@ -376,11 +376,12 @@ def generate_stalls_for_exhibition(
     exhibition: Exhibition,
     stall_count: int,
     map_template_id: str | None = None,
+    start: int = 0,
 ) -> list[Stall]:
     if stall_count < 1:
         raise HTTPException(status_code=400, detail={"code": "VALIDATION_ERROR", "message": "stall_count must be at least 1."})
     stalls: list[Stall] = []
-    for index in range(stall_count):
+    for index in range(start, start + stall_count):
         code = stall_code_for(index)
         stall = Stall(
             id=f"{exhibition.id}-{code.lower()}",
@@ -414,7 +415,7 @@ def generate_stalls_for_exhibition(
         )
         db.add(stall)
         stalls.append(stall)
-    exhibition.stall_count = stall_count
+    exhibition.stall_count = start + stall_count
     exhibition.map_template_id = "deprecated-direct-marketplace"
     return stalls
 

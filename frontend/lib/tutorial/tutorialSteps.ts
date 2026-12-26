@@ -5,8 +5,8 @@ const preAuthLoginSteps: TutorialStep[] = [
   {
     id: "login-email",
     role: "preAuth",
-    title: "Enter your email",
-    description: "Use the email you signed up with.",
+    title: "Enter your email or phone",
+    description: "Use what you signed up with. Vendors we added can use their phone number.",
     targetId: "auth-email-input",
     action: "input"
   },

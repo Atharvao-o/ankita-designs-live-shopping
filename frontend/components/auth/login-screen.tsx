@@ -127,8 +127,8 @@ export function LoginScreen() {
         className="grid gap-4"
       >
         <div data-tour-id="auth-email-input">
-          <AuthField label="Email">
-            <input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={authInputClass} />
+          <AuthField label="Email or phone number">
+            <input type="text" inputMode="email" autoCapitalize="none" required autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} className={authInputClass} />
           </AuthField>
         </div>
         <div data-tour-id="auth-password-input">
