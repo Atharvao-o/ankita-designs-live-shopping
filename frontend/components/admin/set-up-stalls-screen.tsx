@@ -1,18 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, RefreshCw, Send, Trash2, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Copy, RefreshCw, Send, UserPlus } from "lucide-react";
 import { RoleShell, WorkspacePage } from "@/components/layout/role-shell";
 import { AppCard, AppEmptyState, AppLoadingState } from "@/components/ui/app-primitives";
 import { buttonStyles } from "@/components/ui/button";
 import { ActionMessage, fieldClass } from "@/components/ui/workspace";
-import { addExhibitionVendors, getAdminExhibitions, getExhibitionInvites, markInviteSent, renewInvite, type VendorInvite } from "@/lib/api";
-import type { Exhibition } from "@/lib/types";
+import { getAdminExhibitions, getAdminVendors, getExhibitionInvites, markInviteSent, renewInvite, setUpExhibitionStalls, type VendorInvite } from "@/lib/api";
+import type { Exhibition, Vendor } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { isVendorPhone, parseVendorList, type VendorRow } from "@/lib/vendor-list";
 
-const MAX_ROWS = 300;
+const MAX_AT_ONCE = 300;
 const stages: Array<{ key: VendorInvite["stage"]; label: string; bar: string }> = [
   { key: "ready", label: "Ready", bar: "bg-success" },
   { key: "started", label: "Setting up", bar: "bg-warning" },
@@ -20,23 +19,14 @@ const stages: Array<{ key: VendorInvite["stage"]; label: string; bar: string }> 
   { key: "new", label: "Not sent", bar: "bg-muted-foreground/40" }
 ];
 
-type DraftRow = VendorRow & { key: number; problem?: string };
-
-function rowProblem(row: DraftRow, rows: DraftRow[]): string {
-  if (!row.name.trim()) return "Add a shop name";
-  if (!isVendorPhone(row.phone)) return "Check the phone number";
-  const last10 = (value: string) => value.replace(/\D/g, "").slice(-10);
-  if (rows.some((other) => other.key < row.key && last10(other.phone) === last10(row.phone))) return "Same phone number as another row";
-  return row.problem ?? "";
-}
-
 const inviteLink = (invite: VendorInvite) => `${window.location.origin}/join/${invite.token}`;
 
-export function AddVendorsScreen() {
+export function SetUpStallsScreen() {
   const [exhibitions, setExhibitions] = useState<Exhibition[] | null>(null);
   const [exhibitionId, setExhibitionId] = useState("");
-  const [text, setText] = useState("");
-  const [rows, setRows] = useState<DraftRow[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [invites, setInvites] = useState<VendorInvite[] | null>(null);
   const [stage, setStage] = useState<VendorInvite["stage"] | "all">("all");
   const [message, setMessage] = useState("");
@@ -44,10 +34,14 @@ export function AddVendorsScreen() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    getAdminExhibitions()
-      .then((all) => {
+    Promise.all([getAdminExhibitions(), getAdminVendors()])
+      .then(([all, allVendors]) => {
         const open = all.filter((item) => !["ended", "cancelled"].includes(item.status));
-        const wanted = new URLSearchParams(window.location.search).get("exhibition");
+        const query = new URLSearchParams(window.location.search);
+        const wanted = query.get("exhibition");
+        const vendorId = query.get("vendor");
+        setVendors(allVendors);
+        if (vendorId) setChosen([vendorId]);
         setExhibitions(open);
         setExhibitionId(open.find((item) => item.id === wanted)?.id ?? open[0]?.id ?? "");
       })
@@ -71,34 +65,31 @@ export function AddVendorsScreen() {
     return () => window.removeEventListener("focus", loadInvites);
   }, [loadInvites]);
 
-  const problems = useMemo(() => rows.map((row) => rowProblem(row, rows)), [rows]);
-  const goodRows = rows.filter((_, index) => !problems[index]);
+  const waiting = vendors.filter((vendor) => vendor.status === "pending").length;
+  const approved = vendors.filter((vendor) => vendor.status === "approved");
+  const withoutLink = invites ? approved.filter((vendor) => !invites.some((invite) => invite.vendorId === vendor.id)) : [];
+  const picked = withoutLink.filter((vendor) => chosen.includes(vendor.id));
+  const matches = withoutLink.filter((vendor) => `${vendor.displayName} ${vendor.businessCategory ?? ""} ${vendor.phone ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const allMatchesPicked = matches.length > 0 && matches.every((vendor) => chosen.includes(vendor.id));
   const exhibition = exhibitions?.find((item) => item.id === exhibitionId);
   const visible = (invites ?? []).filter((invite) => stage === "all" || invite.stage === stage);
   const nextToSend = invites?.find((invite) => invite.stage === "new");
 
-  const checkList = () => {
-    const parsed = parseVendorList(text);
-    setMessage("");
-    setError(parsed.length > MAX_ROWS ? `Add up to ${MAX_ROWS} vendors at a time. This list has ${parsed.length}.` : parsed.length ? "" : "Paste at least one vendor.");
-    if (parsed.length && parsed.length <= MAX_ROWS) setRows(parsed.map((row, key) => ({ ...row, key })));
-  };
-
-  const editRow = (key: number, change: Partial<VendorRow>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change, problem: undefined } : row)));
+  const toggle = (ids: string[], on: boolean) => setChosen((current) => [...current.filter((id) => !ids.includes(id)), ...(on ? ids : [])]);
 
   const createStalls = async () => {
     setIsSaving(true);
     setError("");
     setMessage("");
     try {
-      const result = await addExhibitionVendors(exhibitionId, goodRows.map(({ name, phone, category }) => ({ name, phone, category })));
-      const refused = new Map(result.skipped.map((item) => [goodRows[item.index].key, item.reason]));
-      const left = rows.filter((row, index) => problems[index] || refused.has(row.key)).map((row) => ({ ...row, problem: refused.get(row.key) }));
-      setRows(left);
-      if (!left.length) setText("");
+      const result = await setUpExhibitionStalls(exhibitionId, picked.slice(0, MAX_AT_ONCE).map((vendor) => vendor.id));
       setInvites(result.invites);
-      if (!left.length) document.getElementById("links-heading")?.scrollIntoView({ behavior: "smooth" });
-      setMessage(`${result.added} ${result.added === 1 ? "stall is" : "stalls are"} set up.${left.length ? ` ${left.length} still need fixing.` : " Now send each vendor their link."}`);
+      if (result.skipped.length) setError(`${result.skipped.map((item) => item.reason).join(". ")}.`);
+      if (result.added) {
+        setSearch("");
+        document.getElementById("links-heading")?.scrollIntoView({ behavior: "smooth" });
+        setMessage(`${result.added} ${result.added === 1 ? "stall is" : "stalls are"} set up. Now send each vendor their link.`);
+      }
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -107,7 +98,7 @@ export function AddVendorsScreen() {
   };
 
   const inviteText = (invite: VendorInvite) =>
-    `Namaste ${invite.shopName}, stall ${invite.stallCode} at ${exhibition?.title} is yours. Add your products and open it here: ${inviteLink(invite)}\n\nThis link is only for you. Please don't share it.`;
+    `Namaste ${invite.shopName}, stall ${invite.stallCode} at ${exhibition?.title} is yours. Log in here, add your products and open it: ${inviteLink(invite)}\n\nThis link is only for you. Please don't share it.`;
 
   const send = (invite: VendorInvite) => {
     window.open(`https://wa.me/${invite.phone.replace(/\D/g, "")}?text=${encodeURIComponent(inviteText(invite))}`, "_blank", "noopener");
@@ -139,11 +130,11 @@ export function AddVendorsScreen() {
 
   return (
     <RoleShell role="admin">
-      <WorkspacePage title="Add vendors" description="Paste your list once. Everyone gets an approved account, a stall and their own link." action={<Link href="/admin/vendors" className={buttonStyles("secondary")}>All vendors</Link>}>
+      <WorkspacePage title="Set up stalls" description="Choose approved vendors. Each one gets a stall and a link to set it up quickly." action={<Link href="/admin/vendors" className={buttonStyles("secondary")}>All vendors</Link>}>
         <ActionMessage message={message} error={error} />
 
         {exhibitions === null ? (error ? null : <AppLoadingState rows={2} />) : !exhibitions.length ? (
-          <AppEmptyState icon={UserPlus} title="Create an exhibition first" description="Vendors are added to an exhibition, so they can get a stall." actionHref="/admin/exhibitions" actionLabel="Go to exhibitions" />
+          <AppEmptyState icon={UserPlus} title="Create an exhibition first" description="Vendors get a stall in an exhibition." actionHref="/admin/exhibitions" actionLabel="Go to exhibitions" />
         ) : (
           <div className="grid gap-8">
             <AppCard className="p-5 sm:p-6">
@@ -154,37 +145,36 @@ export function AddVendorsScreen() {
                 </select>
               </label>
 
-              {rows.length ? (
+              <h2 className="mt-6 text-lg font-bold">Approved vendors without a link</h2>
+              {waiting ? <p className="mt-1 text-sm text-muted-foreground">{waiting} {waiting === 1 ? "application is" : "applications are"} waiting for you. <Link href="/admin/vendors" className="inline-flex min-h-11 items-center font-semibold text-primary underline">Review {waiting === 1 ? "it" : "them"}</Link></p> : null}
+
+              {invites === null ? (error ? null : <AppLoadingState rows={2} className="mt-3" />) : !withoutLink.length ? (
+                <p className="mt-3 text-sm text-muted-foreground">{approved.length ? "Every approved vendor already has a link for this exhibition." : "No vendor is approved yet. Vendors sign up first, then you approve them."}</p>
+              ) : (
                 <>
-                  <h2 className="mt-6 text-lg font-bold">{goodRows.length === rows.length ? `${rows.length} ready to add` : `${goodRows.length} ready, ${rows.length - goodRows.length} to fix`}</h2>
-                  <ul className="mt-3 grid max-h-[60vh] gap-2 overflow-y-auto pr-1" aria-label="Vendors to add">
-                    {rows.map((row, index) => (
-                      <li key={row.key} className={cn("rounded-control border p-3", problems[index] ? "border-destructive/60 bg-destructive/5" : "border-border")}>
-                        <div className="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_44px]">
-                          <input aria-label={`Shop name, row ${index + 1}`} placeholder="Shop name" maxLength={120} value={row.name} onChange={(event) => editRow(row.key, { name: event.target.value })} className={fieldClass} />
-                          <input aria-label={`Phone, row ${index + 1}`} aria-invalid={Boolean(problems[index])} inputMode="tel" placeholder="Phone" maxLength={32} value={row.phone} onChange={(event) => editRow(row.key, { phone: event.target.value })} className={fieldClass} />
-                          <div className="flex gap-2 sm:contents">
-                            <input aria-label={`Category, row ${index + 1}`} placeholder="Category" maxLength={120} value={row.category} onChange={(event) => editRow(row.key, { category: event.target.value })} className={fieldClass} />
-                            <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} aria-label={`Remove row ${index + 1}`} className="app-icon-button shrink-0"><Trash2 className="h-4 w-4" aria-hidden /></button>
-                          </div>
-                        </div>
-                        {problems[index] ? <p className="mt-2 text-sm font-semibold text-destructive">{problems[index]}</p> : null}
+                  <input type="search" aria-label="Search vendors" placeholder="Search name, category or phone" value={search} onChange={(event) => setSearch(event.target.value)} className={cn(fieldClass, "mt-3")} />
+                  <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm font-semibold">
+                    <input type="checkbox" checked={allMatchesPicked} disabled={!matches.length} onChange={(event) => toggle(matches.map((vendor) => vendor.id), event.target.checked)} className="h-5 w-5 shrink-0 accent-primary" />
+                    Select all {matches.length}
+                  </label>
+                  <ul className="mt-1 max-h-[50vh] divide-y divide-border overflow-y-auto rounded-control border border-border" aria-label="Approved vendors">
+                    {matches.length ? null : <li className="p-4 text-sm text-muted-foreground">No vendor matches your search.</li>}
+                    {matches.map((vendor) => (
+                      <li key={vendor.id}>
+                        <label className={cn("flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 transition-colors", chosen.includes(vendor.id) ? "bg-secondary text-secondary-foreground" : "hover:bg-muted")}>
+                          <input type="checkbox" checked={chosen.includes(vendor.id)} onChange={(event) => toggle([vendor.id], event.target.checked)} className="h-5 w-5 shrink-0 accent-primary" />
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">{vendor.displayName}</span>
+                            <span className="block truncate text-sm opacity-80">{[vendor.businessCategory, vendor.phone].filter(Boolean).join(", ")}</span>
+                          </span>
+                        </label>
                       </li>
                     ))}
                   </ul>
-                  <div className="mt-4 flex flex-wrap gap-2 max-sm:[&>*]:flex-1">
-                    <button type="button" onClick={() => void createStalls()} disabled={isSaving || !goodRows.length} className={buttonStyles("primary")}>{isSaving ? "Setting up…" : `Set up ${goodRows.length} ${goodRows.length === 1 ? "stall" : "stalls"}`}</button>
-                    <button type="button" onClick={() => setRows([])} disabled={isSaving} className={buttonStyles("secondary")}>Start over</button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <label className="mt-5 grid gap-1.5 text-sm font-semibold">
-                    <span>Your list <span className="font-normal text-muted-foreground">(one vendor per line: name, phone, category)</span></span>
-                    <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder={"Paithani House, 98220 12345, Sarees\nTejas Jewellery, 98900 54321, Jewellery"} className={cn(fieldClass, "min-h-44 py-3 font-normal leading-6")} />
-                  </label>
-                  <p className="mt-2 text-sm text-muted-foreground">You can copy the columns straight from Excel or Google Sheets.</p>
-                  <button type="button" onClick={checkList} disabled={!text.trim()} className={buttonStyles("primary", "mt-4 max-sm:w-full")}>Check list</button>
+                  {picked.length > MAX_AT_ONCE ? <p className="mt-3 text-sm text-muted-foreground">Up to {MAX_AT_ONCE} are set up at a time. Press the button again for the rest.</p> : null}
+                  <button type="button" onClick={() => void createStalls()} disabled={isSaving || !picked.length} className={buttonStyles("primary", "mt-4 max-sm:w-full")}>
+                    {isSaving ? "Setting up…" : picked.length ? `Set up ${Math.min(picked.length, MAX_AT_ONCE)} ${picked.length === 1 ? "stall" : "stalls"}` : "Choose vendors first"}
+                  </button>
                 </>
               )}
             </AppCard>
@@ -201,7 +191,7 @@ export function AddVendorsScreen() {
               </div>
 
               {invites === null ? (error ? null : <AppLoadingState rows={2} className="mt-4" />) : !invites.length ? (
-                <AppEmptyState compact icon={Send} title="No links yet" description="Add your list above and each vendor's link shows up here." className="mt-4" />
+                <AppEmptyState compact icon={Send} title="No links yet" description="Choose vendors above and their links show up here." className="mt-4" />
               ) : (
                 <>
                   <div className="mt-4 flex h-3 overflow-hidden rounded-full" aria-hidden>

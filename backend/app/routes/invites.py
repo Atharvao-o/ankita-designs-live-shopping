@@ -13,7 +13,7 @@ from app.routes.admin import require_admin
 from app.routes.auth import serialize_user, serialize_vendor
 from app.services.auth_context import current_user_from_request, make_token
 from app.services.db_data_service import now_utc
-from app.services.invite_service import add_vendors, assert_exhibition_open, invite_from_token, invite_stall, list_invites, new_invite_id
+from app.services.invite_service import assert_exhibition_open, invite_from_token, invite_stall, list_invites, new_invite_id, set_up_stalls
 from app.services.password_service import hash_password
 from app.services.social_service import ensure_vendor_public_profile
 
@@ -21,14 +21,8 @@ admin_router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(
 router = APIRouter(prefix="/invites", tags=["invites"])
 
 
-class VendorRow(BaseModel):
-    name: str = Field(max_length=120)
-    phone: str = Field(max_length=32)
-    category: str = Field(default="", max_length=120)
-
-
-class AddVendorsRequest(BaseModel):
-    vendors: list[VendorRow] = Field(min_length=1, max_length=300)
+class SetUpStallsRequest(BaseModel):
+    vendorIds: list[str] = Field(min_length=1, max_length=300)
 
 
 class OpenStallRequest(BaseModel):
@@ -46,9 +40,8 @@ def _admin_invite(db: Session, invite_id: str) -> VendorInvite:
 
 
 @admin_router.post("/exhibitions/{exhibition_id}/vendors")
-def add_exhibition_vendors(exhibition_id: str, payload: AddVendorsRequest, request: Request, db: Session = Depends(get_db)) -> dict:
-    rows = [{"name": row.name.strip(), "phone": row.phone, "category": row.category.strip() or "General"} for row in payload.vendors]
-    result = add_vendors(db, exhibition_id, rows, request.state.current_user.id)
+def set_up_exhibition_stalls(exhibition_id: str, payload: SetUpStallsRequest, request: Request, db: Session = Depends(get_db)) -> dict:
+    result = set_up_stalls(db, exhibition_id, payload.vendorIds, request.state.current_user.id)
     return {**result, "invites": list_invites(db, exhibition_id)}
 
 
@@ -98,13 +91,17 @@ def get_invite(token: str, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/{token}/accept")
-def accept_invite(token: str, db: Session = Depends(get_db)) -> dict:
+def accept_invite(token: str, request: Request, db: Session = Depends(get_db)) -> dict:
     invite = invite_from_token(db, token)
     assert_exhibition_open(db.get(Exhibition, invite.exhibition_id))
     vendor = db.get(Vendor, invite.vendor_id)
     user = db.get(User, vendor.user_id)
-    if user.password_hash or user.role != "vendor" or vendor.status != "approved":
-        raise HTTPException(status_code=409, detail={"code": "INVITE_NEEDS_LOGIN", "message": "This stall already has a password. Log in with your phone number."})
+    if user.role != "vendor" or vendor.status != "approved":
+        raise HTTPException(status_code=403, detail={"code": "VENDOR_NOT_APPROVED", "message": "This account is not approved. Ask the organiser for help."})
+    signed_in = current_user_from_request(request, db)
+    # The link alone only signs in an account with no password, such as after an admin resets it.
+    if user.password_hash and (signed_in is None or signed_in.id != user.id):
+        raise HTTPException(status_code=409, detail={"code": "INVITE_NEEDS_LOGIN", "message": "Log in to set up this stall."})
     invite.opened_at = invite.opened_at or now_utc()
     db.commit()
     return {"token": make_token(user), "user": serialize_user(user), "vendor": serialize_vendor(vendor)}
@@ -132,7 +129,7 @@ def open_stall(token: str, payload: OpenStallRequest, request: Request, db: Sess
         user.password_hash = hash_password(payload.password)
 
     banner, logo = str(payload.bannerImage), str(payload.vendorLogo)
-    vendor.display_name = vendor.business_name = stall.name = shop_name
+    vendor.display_name = stall.name = shop_name
     stall.banner_image, stall.vendor_logo = banner, logo
     profile = ensure_vendor_public_profile(db, vendor)
     profile.display_name = shop_name

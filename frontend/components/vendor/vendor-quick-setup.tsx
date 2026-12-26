@@ -54,6 +54,8 @@ export function VendorQuickSetup({ token }: { token: string }) {
         const isThisVendor = currentVendor?.id === details.vendorId;
         setSignedInAsOther(Boolean(currentUser && !isThisVendor));
         if (isThisVendor) {
+          // Shows the organiser that this vendor has started.
+          if (!details.ready) await acceptInvite(token);
           await loadProducts(details.stallId);
           setStep(details.ready ? "done" : "stall");
         }
@@ -132,7 +134,7 @@ export function VendorQuickSetup({ token }: { token: string }) {
       const [banner, logo] = await Promise.all([uploadImage("stall_banner", art.banner), uploadImage("vendor_logo", art.logo)]);
       await openInvitedStall(token, { shopName: shopName.trim(), bannerImage: banner.url, vendorLogo: logo.url, password: invite.needsLogin ? undefined : password });
       const { currentUser, authToken, currentVendor } = useExpoStore.getState();
-      if (currentVendor) setCurrentUser(currentUser, authToken, { ...currentVendor, displayName: shopName.trim(), businessName: shopName.trim() });
+      if (currentVendor) setCurrentUser(currentUser, authToken, { ...currentVendor, displayName: shopName.trim() });
       setStep("done");
     });
 
@@ -181,7 +183,7 @@ export function VendorQuickSetup({ token }: { token: string }) {
             {step === "welcome" ? (
               <section className="mt-6 text-center">
                 <h1 className={headingClass}>Stall {invite.stallCode} is yours</h1>
-                <p className="mt-2 text-muted-foreground">{invite.needsLogin ? "Log in with your phone number and password to carry on." : "Pick a colour, add your photos and prices, then open. Keep a few product photos ready."}</p>
+                <p className="mt-2 text-muted-foreground">{invite.needsLogin ? invite.ready ? "Log in to see your stall." : "Log in with the email or phone number you signed up with. Then add your photos and prices, and open." : "Pick a colour, add your photos and prices, then open. Keep a few product photos ready."}</p>
                 {signedInAsOther ? <Notice tone="warning" className="mt-4 text-left">You are logged in to another account on this phone. Carrying on will switch to this stall.</Notice> : null}
                 {invite.needsLogin
                   ? <Link href={`/login?next=${encodeURIComponent(`/join/${token}`)}`} className={buttonStyles("primary", "mt-6 min-h-12 w-full")}>Log in</Link>
@@ -275,7 +277,7 @@ export function VendorQuickSetup({ token }: { token: string }) {
             {step === "open" ? (
               <form className="mt-6" onSubmit={(event) => { event.preventDefault(); void openStall(); }}>
                 <h1 ref={headingRef} tabIndex={-1} className={headingClass}>{invite.needsLogin ? "Ready to open" : "Choose a password"}</h1>
-                <p className="mt-2 text-muted-foreground">{invite.needsLogin ? `${saved.length} products are on the counter.` : `Next time, log in with your phone number${phone ? ` ${phone}` : ""} and this password.`}</p>
+                <p className="mt-2 text-muted-foreground">{invite.needsLogin ? `${saved.length} ${saved.length === 1 ? "product is" : "products are"} on the counter.` : `Next time, log in with your phone number${phone ? ` ${phone}` : ""} and this password.`}</p>
                 {invite.needsLogin ? null : (
                   <>
                     <input type="text" name="username" autoComplete="username" value={phone ?? ""} readOnly hidden />

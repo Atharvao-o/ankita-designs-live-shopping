@@ -1377,12 +1377,12 @@ export type InviteDetails = {
   ready: boolean;
 };
 
-export function addExhibitionVendors(exhibitionId: string, vendors: Array<{ name: string; phone: string; category: string }>): Promise<{
+export function setUpExhibitionStalls(exhibitionId: string, vendorIds: string[]): Promise<{
   added: number;
-  skipped: Array<{ index: number; reason: string }>;
+  skipped: Array<{ vendorId: string; reason: string }>;
   invites: VendorInvite[];
 }> {
-  return request(`/admin/exhibitions/${exhibitionId}/vendors`, { method: "POST", body: JSON.stringify({ vendors }) });
+  return request(`/admin/exhibitions/${exhibitionId}/vendors`, { method: "POST", body: JSON.stringify({ vendorIds }) });
 }
 
 export function getExhibitionInvites(exhibitionId: string): Promise<VendorInvite[]> {

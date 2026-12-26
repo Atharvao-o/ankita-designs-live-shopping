@@ -1,5 +1,5 @@
-import { AddVendorsScreen } from "@/components/admin/add-vendors-screen";
+import { SetUpStallsScreen } from "@/components/admin/set-up-stalls-screen";
 
 export default function AddVendorsPage() {
-  return <AddVendorsScreen />;
+  return <SetUpStallsScreen />;
 }

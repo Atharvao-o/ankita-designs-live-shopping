@@ -48,7 +48,7 @@ def normalize_phone(raw_phone: str) -> str:
     return digits
 
 
-def _phone_variants(normalized_phone: str) -> list[str]:
+def phone_variants(normalized_phone: str) -> list[str]:
     without_plus = normalized_phone.lstrip("+")
     variants = {normalized_phone, without_plus}
     if without_plus.startswith("91") and len(without_plus) == 12:
@@ -75,7 +75,7 @@ def _customer_name_for_phone(phone: str) -> str:
 
 
 def _ensure_phone_customer(db: Session, phone: str, verified_at: datetime) -> User:
-    existing = db.scalar(select(User).where(User.role == "user", User.phone.in_(_phone_variants(phone))))
+    existing = db.scalar(select(User).where(User.role == "user", User.phone.in_(phone_variants(phone))))
     if existing is not None:
         existing.phone = phone
         existing.phone_verified_at = verified_at
@@ -255,7 +255,7 @@ def _send_sms(phone: str, code: str, purpose: str = "login") -> None:
 def request_login_otp(db: Session, raw_phone: str) -> dict:
     settings = get_settings()
     phone = normalize_phone(raw_phone)
-    user = db.scalar(select(User).where(User.role == "user", User.phone.in_(_phone_variants(phone))))
+    user = db.scalar(select(User).where(User.role == "user", User.phone.in_(phone_variants(phone))))
     now = datetime.utcnow()
     recent = db.scalar(
         select(AuthOtpChallenge)
@@ -299,7 +299,7 @@ def request_login_otp(db: Session, raw_phone: str) -> dict:
 def request_registration_otp(db: Session, raw_phone: str) -> dict:
     settings = get_settings()
     phone = normalize_phone(raw_phone)
-    existing = db.scalar(select(User).where(User.role == "user", User.phone.in_(_phone_variants(phone))))
+    existing = db.scalar(select(User).where(User.role == "user", User.phone.in_(phone_variants(phone))))
     if existing is not None:
         raise HTTPException(status_code=409, detail={"code": "PHONE_ALREADY_REGISTERED", "message": "This mobile number is already registered. Login with OTP instead."})
     now = datetime.utcnow()
@@ -357,7 +357,7 @@ def verify_registration_otp(db: Session, challenge_id: str, raw_phone: str, code
         raise HTTPException(status_code=400, detail={"code": "OTP_EXPIRED", "message": "OTP expired. Request a new OTP."})
     if challenge.attempts >= challenge.max_attempts:
         raise HTTPException(status_code=429, detail={"code": "OTP_ATTEMPTS_EXCEEDED", "message": "Too many incorrect attempts. Request a new OTP."})
-    if db.scalar(select(User).where(User.role == "user", User.phone.in_(_phone_variants(phone)))) is not None:
+    if db.scalar(select(User).where(User.role == "user", User.phone.in_(phone_variants(phone)))) is not None:
         raise HTTPException(status_code=409, detail={"code": "PHONE_ALREADY_REGISTERED", "message": "This mobile number is already registered. Login with OTP instead."})
     challenge.attempts += 1
     challenge.updated_at = now

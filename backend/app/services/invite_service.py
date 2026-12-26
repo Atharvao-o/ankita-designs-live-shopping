@@ -10,30 +10,12 @@ from sqlalchemy.orm import Session
 from app.models.exhibition import Exhibition
 from app.models.product import Product
 from app.models.stall import Stall
-from app.models.user import User
 from app.models.vendor import Vendor
 from app.models.vendor_exhibition_request import VendorExhibitionRequest
 from app.models.vendor_invite import VendorInvite
 from app.services.auth_context import auth_secret
 from app.services.db_data_service import generate_stalls_for_exhibition, now_utc, status_payload, to_iso
 from app.services.otp_service import normalize_phone
-
-
-def vendor_phone(raw: str) -> str:
-    """Stricter than a login code: without a + the number must be an Indian mobile, so a typo is caught."""
-    digits = "".join(char for char in raw if char.isdigit())
-    if not raw.strip().startswith("+") and len(digits) == 11 and digits.startswith("0"):
-        raw = digits[1:]
-    phone = normalize_phone(raw)
-    indian = len(phone) == 13 and phone.startswith("+91") and phone[3] in "6789"
-    if not indian and (phone.startswith("+91") or not raw.strip().startswith("+")):
-        raise HTTPException(status_code=400, detail={"code": "INVALID_PHONE", "message": "Enter a valid 10-digit mobile number."})
-    return phone
-
-
-def invited_vendor_email(phone: str) -> str:
-    """Stands in for the email of a vendor who only gave a phone number. Accounts need a unique one."""
-    return f"vendor-{''.join(char for char in phone if char.isdigit())}@invite.ankita.local"
 
 
 def new_invite_id() -> str:
@@ -70,28 +52,8 @@ def invite_stall(db: Session, invite: VendorInvite) -> Stall:
     return stall
 
 
-def _approved_vendors_by_phone(db: Session) -> dict[str, Vendor]:
-    found: dict[str, Vendor] = {}
-    for vendor in db.scalars(select(Vendor).where(Vendor.status == "approved").order_by(Vendor.created_at.desc())):
-        try:
-            found[normalize_phone(vendor.phone or "")] = vendor
-        except HTTPException:
-            continue
-    return found
-
-
-def _waiting_phones(db: Session) -> set[str]:
-    phones = set()
-    for phone in db.scalars(select(Vendor.phone).where(Vendor.status != "approved")):
-        try:
-            phones.add(normalize_phone(phone or ""))
-        except HTTPException:
-            continue
-    return phones
-
-
-def add_vendors(db: Session, exhibition_id: str, rows: list[dict], admin_id: str) -> dict:
-    """Give every row an approved account, a stall and a link. Rows with a problem are returned, not guessed at."""
+def set_up_stalls(db: Session, exhibition_id: str, vendor_ids: list[str], admin_id: str) -> dict:
+    """Give each approved vendor a stall and a setup link. Vendors who can't have one are returned with the reason."""
     # The lock stops two admins from handing out the same stall.
     exhibition = db.scalar(select(Exhibition).where(Exhibition.id == exhibition_id).with_for_update())
     if exhibition is None:
@@ -99,78 +61,40 @@ def add_vendors(db: Session, exhibition_id: str, rows: list[dict], admin_id: str
     assert_exhibition_open(exhibition)
 
     now = now_utc()
-    approved = _approved_vendors_by_phone(db)
-    waiting = _waiting_phones(db)
-    known_emails = set(db.scalars(select(User.email).where(User.email.like("vendor-%@invite.ankita.local"))))
+    vendors = {vendor.id: vendor for vendor in db.scalars(select(Vendor).where(Vendor.id.in_(vendor_ids)))}
     stalls = db.scalars(
         select(Stall).where(Stall.exhibition_id == exhibition_id).order_by(Stall.position_index.asc().nulls_last(), Stall.id.asc())
     ).all()
-    taken_by = {stall.vendor_id for stall in stalls if stall.vendor_id}
+    has_stall = {stall.vendor_id for stall in stalls if stall.vendor_id}
     free = [stall for stall in stalls if not stall.vendor_id]
-    invited = set(db.scalars(select(VendorInvite.vendor_id).where(VendorInvite.exhibition_id == exhibition_id)))
+    invites = {item.vendor_id: item for item in db.scalars(select(VendorInvite).where(VendorInvite.exhibition_id == exhibition_id))}
     requests = {
         item.vendor_id: item
         for item in db.scalars(select(VendorExhibitionRequest).where(VendorExhibitionRequest.exhibition_id == exhibition_id))
     }
 
     skipped: list[dict] = []
-    accepted: list[tuple[dict, str, Vendor | None]] = []
-    seen: set[str] = set()
-    for index, row in enumerate(rows):
-        reason = None
-        phone = ""
-        vendor = None
-        try:
-            phone = vendor_phone(row["phone"])
-        except HTTPException:
-            reason = "Check the phone number"
-        if not row["name"]:
-            reason = "Add a shop name"
-        if reason is None:
-            vendor = approved.get(phone)
-            if phone in seen:
-                reason = "This phone number is in the list twice"
-            elif vendor is not None and vendor.id in taken_by:
-                reason = "Already has a stall here"
-            elif vendor is None and phone in waiting:
-                # Phone numbers on applications are not checked, so never hand a stall to an unreviewed account.
-                reason = "Has an application waiting. Review it first"
-            elif vendor is None and invited_vendor_email(phone) in known_emails:
-                reason = "This phone number already has an account"
-        if reason:
-            skipped.append({"index": index, "reason": reason})
-            continue
-        seen.add(phone)
-        accepted.append((row, phone, vendor))
-
-    if len(accepted) > len(free):
-        next_index = max([len(stalls), *(stall.position_index + 1 for stall in stalls if stall.position_index is not None)])
-        free += generate_stalls_for_exhibition(db, exhibition, len(accepted) - len(free), start=next_index)
-
-    new_users: list[User] = []
-    new_vendors: list[Vendor] = []
-    placed: list[tuple[dict, Vendor]] = []
-    for row, phone, vendor in accepted:
+    accepted: list[Vendor] = []
+    for vendor_id in dict.fromkeys(vendor_ids):
+        vendor = vendors.get(vendor_id)
         if vendor is None:
-            user = User(id=f"vendor-{uuid4()}", name=row["name"], email=invited_vendor_email(phone), phone=phone, role="vendor")
-            vendor = Vendor(
-                id=f"vendor-{uuid4()}", user_id=user.id, owner_name=row["name"], business_name=row["name"], display_name=row["name"],
-                business_category=row["category"], product_categories=[row["category"]], phone=phone, whatsapp=phone,
-                status="approved", application_revision=1, commission_rate=12, approved_at=now, approved_by_admin_id=admin_id,
-            )
-            new_users.append(user)
-            new_vendors.append(vendor)
-        placed.append((row, vendor))
-    # Each group points at the one before it, so save them in order.
-    db.add_all(new_users)
-    db.flush()
-    db.add_all(new_vendors)
-    db.flush()
+            skipped.append({"vendorId": vendor_id, "reason": "This vendor no longer exists"})
+        elif vendor.status != "approved":
+            skipped.append({"vendorId": vendor_id, "reason": f"{vendor.display_name} is not approved yet"})
+        elif vendor_id in has_stall and vendor_id in invites:
+            skipped.append({"vendorId": vendor_id, "reason": f"{vendor.display_name} already has a link"})
+        else:
+            accepted.append(vendor)
 
-    for (row, vendor), stall in zip(placed, free):
+    need_stall = [vendor for vendor in accepted if vendor.id not in has_stall]
+    if len(need_stall) > len(free):
+        next_index = max([len(stalls), *(stall.position_index + 1 for stall in stalls if stall.position_index is not None)])
+        free += generate_stalls_for_exhibition(db, exhibition, len(need_stall) - len(free), start=next_index)
+
+    for vendor, stall in zip(need_stall, free):
         stall.vendor_id = vendor.id
         stall.name = vendor.display_name
-        stall.category = row["category"]
+        stall.category = vendor.business_category or "General"
         stall.description = vendor.business_description
         # A stall someone else used before must not show their pictures.
         stall.banner_image = "/stalls/stall-placeholder.png"
@@ -184,10 +108,28 @@ def add_vendors(db: Session, exhibition_id: str, rows: list[dict], admin_id: str
         join_request.status = "accepted"
         join_request.reviewed_at = now
         join_request.reviewed_by_admin_id = admin_id
-        if vendor.id not in invited:
+
+    for vendor in accepted:
+        invite = invites.get(vendor.id)
+        if invite is None:
             db.add(VendorInvite(id=new_invite_id(), exhibition_id=exhibition_id, vendor_id=vendor.id, created_at=now))
+        else:
+            # Removed from a stall earlier and now back: start again with a new link.
+            invite.id = new_invite_id()
+            invite.sent_at = invite.opened_at = invite.completed_at = None
     db.commit()
-    return {"added": len(placed), "skipped": skipped}
+    return {"added": len(accepted), "skipped": skipped}
+
+
+def _whatsapp_number(vendor: Vendor) -> str:
+    """With the country code, which WhatsApp links need. Vendors type it in many ways, or paste a link."""
+    for raw in (vendor.whatsapp, vendor.phone):
+        if raw and "/" not in raw:
+            try:
+                return normalize_phone(raw.strip().lstrip("0"))
+            except HTTPException:
+                continue
+    return ""
 
 
 def list_invites(db: Session, exhibition_id: str) -> list[dict]:
@@ -215,7 +157,7 @@ def serialize_invite(invite: VendorInvite, vendor: Vendor, stall: Stall, product
         "token": invite_token(invite),
         "vendorId": vendor.id,
         "shopName": vendor.display_name,
-        "phone": vendor.phone or "",
+        "phone": _whatsapp_number(vendor),
         "stallCode": stall.stall_code or stall.name,
         "products": products,
         "stage": "ready" if invite.completed_at else "started" if invite.opened_at else "sent" if invite.sent_at else "new",

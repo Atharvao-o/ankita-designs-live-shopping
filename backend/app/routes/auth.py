@@ -4,7 +4,7 @@ import json
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -33,8 +33,7 @@ from app.services.email_verification_service import (
     request_vendor_email_otp,
     verify_vendor_email_otp,
 )
-from app.services.otp_service import request_login_otp, request_registration_otp, verify_login_otp, verify_registration_otp
-from app.services.invite_service import invited_vendor_email, vendor_phone
+from app.services.otp_service import normalize_phone, phone_variants, request_login_otp, request_registration_otp, verify_login_otp, verify_registration_otp
 from app.services.password_service import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -238,13 +237,17 @@ def _validate_registration(payload: RegisterRequest) -> None:
 @router.post("/login", response_model=AuthResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> dict:
     ensure_bootstrap_admin(db)
-    email = payload.email.strip().lower()
-    if "@" not in email:
-        # Vendors added from the admin's list have no email, so they log in with their phone number.
-        email = invited_vendor_email(vendor_phone(email))
-    user = db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail={"code": "INVALID_CREDENTIALS", "message": "Invalid email or password."})
+    login_id = payload.email.strip().lower()
+    if "@" in login_id:
+        matches = db.scalars(select(User).where(User.email == login_id)).all()
+    else:
+        # Several accounts can share a phone number, so the password decides which one this is.
+        phones = phone_variants(normalize_phone(login_id.lstrip("0")))
+        saved_phone = func.replace(func.replace(User.phone, " ", ""), "-", "")
+        matches = db.scalars(select(User).where(saved_phone.in_(phones)).order_by(User.role.desc(), User.created_at).limit(10)).all()
+    user = next((item for item in matches if verify_password(payload.password, item.password_hash)), None)
+    if user is None:
+        raise HTTPException(status_code=401, detail={"code": "INVALID_CREDENTIALS", "message": "The email, phone number or password is wrong."})
     vendor = vendor_for_user(db, user)
     return {
         "token": make_token(user),

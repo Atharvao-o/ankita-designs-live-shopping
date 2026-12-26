@@ -589,7 +589,7 @@ export function AdminVendorsPageContent() {
           ? await requestAdminVendorCorrections(selectedVendor.id, rejectionReason)
           : await rejectAdminVendor(selectedVendor.id, rejectionReason);
       setVendors((current) => current.map((vendor) => vendor.id === updated.id ? updated : vendor));
-      setMessage(status === "approved" ? "Vendor approved." : status === "rejected" ? "Application rejected." : "Sent back to the vendor for changes.");
+      setMessage(status === "approved" ? "Vendor approved. You can now give them a stall." : status === "rejected" ? "Application rejected." : "Sent back to the vendor for changes.");
     } catch (errorValue) {
       setError(errorValue instanceof Error ? errorValue.message : "Could not update the vendor.");
     } finally {
@@ -607,7 +607,7 @@ export function AdminVendorsPageContent() {
 
   return (
     <RoleShell role="admin">
-      <WorkspacePage title="Vendors" description="Read each application, then approve it or send it back with a message." action={<Link href="/admin/vendors/add" className={buttonStyles("primary")}>Add vendors from a list</Link>}>
+      <WorkspacePage title="Vendors" description="Read each application, then approve it or send it back with a message." action={<Link href="/admin/vendors/add" className={buttonStyles("primary")}>Set up stalls</Link>}>
         <ActionMessage message={message} error={error} />
         {isLoading && !vendors.length ? (
           <AppLoadingState rows={3} />
@@ -686,6 +686,7 @@ export function AdminVendorsPageContent() {
                   {selectedVendor.status === "approved" ? (
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">Approved{selectedVendor.approvedAt ? ` on ${formatDate(selectedVendor.approvedAt)}` : ""}. To take back access, reject the vendor with a message.</p>
                   ) : null}
+                  {selectedVendor.status === "approved" ? <Link href={`/admin/vendors/add?vendor=${encodeURIComponent(selectedVendor.id)}`} className={buttonStyles("primary", "mt-4 w-full")}>Give a stall and setup link</Link> : null}
                   <Field label="Message to the vendor" hint="Needed when you ask for changes or reject." className="mt-4">
                     <textarea value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} className={cn(fieldClass, "min-h-28")} />
                   </Field>
