@@ -5,9 +5,6 @@ from pydantic import BaseModel, Field
 
 SubscriptionStatus = Literal["pending_payment", "active", "expired", "cancelled", "rejected"]
 SubscriptionPaymentStatus = Literal["unpaid", "submitted", "verified", "rejected"]
-LiveSlotType = Literal["subscription", "exhibition", "paid_extra", "admin_assigned"]
-LiveSlotStatus = Literal["requested", "approved", "rejected", "cancelled", "completed", "expired"]
-LiveSlotPaymentStatus = Literal["not_required", "unpaid", "submitted", "verified", "rejected"]
 
 
 class SubscriptionPlanRead(BaseModel):
@@ -93,60 +90,5 @@ class VendorSubscriptionStatusResponse(BaseModel):
     plans: list[SubscriptionPlanRead]
 
 
-class LiveSlotRead(BaseModel):
-    id: str
-    vendorId: str
-    vendorName: str | None = None
-    exhibitionId: str | None = None
-    exhibitionTitle: str | None = None
-    stallId: str | None = None
-    stallName: str | None = None
-    slotType: str
-    title: str | None = None
-    startTime: str
-    endTime: str
-    status: str
-    paymentStatus: str
-    paymentProofUrl: str | None = None
-    price: float
-    approvedByAdminId: str | None = None
-    rejectionReason: str | None = None
-    createdAt: str | None = None
-    updatedAt: str | None = None
-
-
-class LiveSlotRequest(BaseModel):
-    title: str | None = Field(default=None, max_length=255)
-    startTime: str
-    endTime: str
-    slotType: LiveSlotType = "subscription"
-    exhibitionId: str | None = None
-    stallId: str | None = None
-    price: float = 0
-
-
-class LiveSlotPaymentProof(BaseModel):
-    paymentProofUrl: str = Field(min_length=1, max_length=500)
-    paymentReference: str | None = Field(default=None, max_length=255)
-
-
 class AdminSubscriptionReview(BaseModel):
     rejectionReason: str | None = Field(default=None, max_length=1000)
-
-
-class AdminLiveSlotReview(BaseModel):
-    rejectionReason: str | None = Field(default=None, max_length=1000)
-
-
-class AdminLiveSlotCreate(LiveSlotRequest):
-    vendorId: str
-
-
-class LiveAccessStatus(BaseModel):
-    canGoLive: bool
-    enforcementEnabled: bool
-    blockingCode: str | None = None
-    message: str
-    activeSubscription: VendorSubscriptionRead | None = None
-    activeSlot: LiveSlotRead | None = None
-    warnings: list[str]

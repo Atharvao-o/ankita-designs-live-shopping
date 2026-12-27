@@ -16,7 +16,7 @@ from app.models.platform_setting import PlatformSetting
 from app.models.bargain import BargainSession, BargainOffer, BargainDeal
 from app.models.advertisement_banner import AdvertisementBanner
 from app.models.social import PostLike, SavedPost, SavedProduct, VendorFollow, VendorPost, VendorPublicProfile
-from app.models.subscription import LiveSlot, SubscriptionPlan, VendorSubscription
+from app.models.subscription import SubscriptionPlan, VendorSubscription
 from app.models.auth_otp import AuthOtpChallenge
 from app.models.email_verification import EmailVerificationChallenge
 
@@ -50,7 +50,6 @@ __all__ = [
     "SavedProduct",
     "SubscriptionPlan",
     "VendorSubscription",
-    "LiveSlot",
     "AuthOtpChallenge",
     "EmailVerificationChallenge",
 ]

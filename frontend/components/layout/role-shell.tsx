@@ -5,7 +5,6 @@ import {
   BarChart3,
   Bell,
   Boxes,
-  CalendarClock,
   CalendarDays,
   CreditCard,
   ExternalLink,
@@ -43,8 +42,7 @@ const navGroups: Record<WorkspaceRole, Array<{ title?: string; items: NavItem[] 
       title: "Events",
       items: [
         { label: "Exhibitions", href: "/admin/exhibitions", icon: CalendarDays },
-        { label: "Stalls", href: "/admin/stalls", icon: Store },
-        { label: "Live slots", href: "/admin/live-slots", icon: CalendarClock }
+        { label: "Stalls", href: "/admin/stalls", icon: Store }
       ]
     },
     {
@@ -80,8 +78,7 @@ const navGroups: Record<WorkspaceRole, Array<{ title?: string; items: NavItem[] 
       title: "Events",
       items: [
         { label: "Exhibitions", href: "/vendor/exhibitions", icon: CalendarDays },
-        { label: "Stall", href: "/vendor/stall", icon: Store },
-        { label: "Live slots", href: "/vendor/live-slots", icon: CalendarClock }
+        { label: "Stall", href: "/vendor/stall", icon: Store }
       ]
     },
     {

@@ -320,7 +320,6 @@ export interface LiveStartResponse {
   live_session: Record<string, any>;
   livekit: LiveKitConnection;
   role: "vendor";
-  live_access?: LiveAccessStatus;
 }
 
 export interface LiveJoinResponse {
@@ -576,38 +575,3 @@ export interface VendorSubscriptionState {
   plans: SubscriptionPlan[];
 }
 
-export type LiveSlotStatus = "requested" | "approved" | "rejected" | "cancelled" | "completed" | "expired" | string;
-export type LiveSlotPaymentStatus = "not_required" | "unpaid" | "submitted" | "verified" | "rejected" | string;
-export type LiveSlotType = "subscription" | "exhibition" | "paid_extra" | "admin_assigned" | string;
-
-export interface LiveSlot {
-  id: string;
-  vendorId: string;
-  vendorName?: string | null;
-  exhibitionId?: string | null;
-  exhibitionTitle?: string | null;
-  stallId?: string | null;
-  stallName?: string | null;
-  slotType: LiveSlotType;
-  title?: string | null;
-  startTime: string;
-  endTime: string;
-  status: LiveSlotStatus;
-  paymentStatus: LiveSlotPaymentStatus;
-  paymentProofUrl?: string | null;
-  price: number;
-  approvedByAdminId?: string | null;
-  rejectionReason?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-}
-
-export interface LiveAccessStatus {
-  canGoLive: boolean;
-  enforcementEnabled: boolean;
-  blockingCode?: string | null;
-  message: string;
-  activeSubscription?: VendorSubscription | null;
-  activeSlot?: LiveSlot | null;
-  warnings: string[];
-}

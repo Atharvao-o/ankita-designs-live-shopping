@@ -19,7 +19,6 @@ class Settings(BaseSettings):
     cloudinary_cloud_name: str = ""
     cloudinary_api_key: str = ""
     cloudinary_api_secret: str = ""
-    enforce_live_slot_gating: bool = False
     live_session_stale_minutes: int = 240
     otp_expiry_seconds: int = 300
     otp_resend_cooldown_seconds: int = 45

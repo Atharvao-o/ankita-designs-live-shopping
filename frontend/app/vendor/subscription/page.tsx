@@ -115,7 +115,6 @@ export default function VendorSubscriptionPage() {
                     <ul className="mb-5 mt-4 grid gap-1.5 text-sm">
                       <li>{limitLabel(plan.productLimit)} products</li>
                       <li>{limitLabel(plan.postLimit)} posts</li>
-                      <li>{limitLabel(plan.liveSlotLimit)} live slots</li>
                       <li>{plan.analyticsEnabled ? "Full analytics" : "Basic reports"}</li>
                     </ul>
                     <button type="button" onClick={() => void requestPlan(plan)} disabled={Boolean(isSubmitting) || isCurrent} className={buttonStyles("secondary", "mt-auto")} aria-label={isCurrent ? `${plan.name} is your plan` : `Choose ${plan.name}`}>{isCurrent ? "Your plan" : isSubmitting === plan.id ? "Requesting…" : "Choose plan"}</button>

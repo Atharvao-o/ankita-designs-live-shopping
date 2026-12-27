@@ -28,8 +28,6 @@ import {
   getVendorDashboard,
   getVendorExhibitionRequests,
   getVendorExhibitions,
-  getVendorLiveAccess,
-  getVendorLiveSlots,
   getVendorOrders,
   getVendorProducts,
   getVendorStall,
@@ -46,7 +44,7 @@ import {
 } from "@/lib/api";
 import { useExpoStore } from "@/lib/cart-store";
 import { formatDate, shortOrderId } from "@/lib/format";
-import type { BargainState, Exhibition, LiveAccessStatus, LiveKitConnection, LiveSlot, Order, Product, Stall, VendorExhibitionRequest, VendorSubscriptionState } from "@/lib/types";
+import type { BargainState, Exhibition, LiveKitConnection, Order, Product, Stall, VendorExhibitionRequest, VendorSubscriptionState } from "@/lib/types";
 import { cn, formatPrice } from "@/lib/utils";
 
 const closedOrderStatuses = ["delivered", "fulfilled", "cancelled"];
@@ -63,8 +61,6 @@ export function VendorDashboardContent() {
   const [stall, setStall] = useState<Stall | null>(null);
   const [exhibition, setExhibition] = useState<Exhibition | null>(null);
   const [subscriptionState, setSubscriptionState] = useState<VendorSubscriptionState | null>(null);
-  const [liveSlots, setLiveSlots] = useState<LiveSlot[]>([]);
-  const [liveAccess, setLiveAccess] = useState<LiveAccessStatus | null>(null);
   const [error, setError] = useState("");
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(true);
 
@@ -75,18 +71,14 @@ export function VendorDashboardContent() {
       getVendorDashboard(),
       getVendorStall().catch(() => null),
       getExhibitions(),
-      getVendorSubscription().catch(() => null),
-      getVendorLiveSlots().catch(() => []),
-      getVendorLiveAccess().catch(() => null)
+      getVendorSubscription().catch(() => null)
     ])
-      .then(([dashboardResponse, stallResponse, exhibitionResponse, subscriptionResponse, liveSlotResponse, liveAccessResponse]) => {
+      .then(([dashboardResponse, stallResponse, exhibitionResponse, subscriptionResponse]) => {
         if (!active) return;
         const assignedStall = dashboardResponse.assignedStall ?? stallResponse;
         setDashboard(dashboardResponse);
         setStall(assignedStall);
         setSubscriptionState(subscriptionResponse);
-        setLiveSlots(liveSlotResponse);
-        setLiveAccess(liveAccessResponse);
         setExhibition(assignedStall ? exhibitionResponse.find((item) => item.id === assignedStall.exhibitionId) ?? null : null);
         setError("");
       })
@@ -158,19 +150,13 @@ export function VendorDashboardContent() {
   const productCount = stats?.productCount ?? products.length;
   const isLive = dashboard?.currentLiveSession?.status === "live" || dashboard?.liveSession?.status === "live";
   const viewerCount = stats?.visitors ?? dashboard?.activeViewers ?? 0;
-  const upcomingSlots = liveSlots
-    .filter((slot) => new Date(slot.endTime).getTime() >= Date.now() && !["cancelled", "rejected", "expired"].includes(slot.status))
-    .sort((a, b) => a.startTime.localeCompare(b.startTime))
-    .slice(0, 3);
-  const nextSlot = upcomingSlots.find((slot) => slot.status === "approved");
   const openOrders = (dashboard?.orders ?? []).filter((order) => !closedOrderStatuses.includes(order.orderStatus));
   const lowStock = products.filter((product) => product.stock <= 5).sort((a, b) => a.stock - b.stock).slice(0, 4);
   const hasBranding = hasUploadedBrandAsset(assignedStall?.bannerImage) && hasUploadedBrandAsset(assignedStall?.vendorLogo);
   const steps = [
     { label: "Get a stall in an exhibition", done: Boolean(assignedStall), href: "/vendor/exhibitions" },
     { label: "Add your banner and logo", done: hasBranding, href: "/vendor/stall" },
-    { label: "Add at least 2 products", done: productCount >= 2, href: "/vendor/products" },
-    { label: "Get live access", done: Boolean(isLive || liveAccess?.canGoLive || (liveAccess && !liveAccess.enforcementEnabled)), href: "/vendor/live-slots" }
+    { label: "Add at least 2 products", done: productCount >= 2, href: "/vendor/products" }
   ];
   const nextStep = steps.find((step) => !step.done);
   const next = isLive
@@ -179,9 +165,9 @@ export function VendorDashboardContent() {
       ? { title: nextStep.label, text: "This is the next thing you need before you can sell live.", href: nextStep.href, label: "Continue" }
       : openOrders.length
         ? { title: `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to send`, text: "Pack them, then add the tracking number and a photo.", href: "/vendor/orders", label: "See orders" }
-        : nextSlot
-          ? { title: `Your next live is ${formatDate(nextSlot.startTime, true)}`, text: "Check your products before you start.", href: "/vendor/live", label: "Get ready" }
-          : { title: "Book your next live", text: "Your stall is ready. Pick a time to sell live.", href: "/vendor/live-slots", label: "Request a slot" };
+        : exhibition && exhibition.status !== "live"
+          ? { title: `You can go live once ${exhibition.title} is running`, text: "Your stall is ready. Check your products in the meantime.", href: "/vendor/products", label: "See products" }
+          : { title: "Your stall is ready", text: "Go live whenever you like while the exhibition is running.", href: "/vendor/live", label: "Go live" };
 
   return (
     <RoleShell role="vendor">
@@ -239,20 +225,8 @@ export function VendorDashboardContent() {
               </AppCard>
 
               <AppCard className="p-5">
-                <SectionTitle title="Upcoming live slots" action={<Link href="/vendor/live-slots" className="inline-flex min-h-8 items-center text-sm font-semibold text-primary hover:underline">Manage</Link>} />
-                {upcomingSlots.length ? (
-                  <ul className="divide-y divide-border">
-                    {upcomingSlots.map((slot) => (
-                      <li key={slot.id} className="flex items-center justify-between gap-3 py-3">
-                        <span className="min-w-0"><span className="block truncate text-sm font-semibold">{slot.title || slot.stallName || "Live slot"}</span><span className="block text-sm text-muted-foreground">{formatDate(slot.startTime, true)}</span></span>
-                        <AppStatusPill status={slot.status} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No live slots booked.</p>
-                )}
-                <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">Plan: <span className="font-semibold text-foreground">{subscriptionState?.currentSubscription?.plan?.name ?? "None"}</span></p>
+                <SectionTitle title="Your plan" action={<Link href="/vendor/subscription" className="inline-flex min-h-8 items-center text-sm font-semibold text-primary hover:underline">Manage</Link>} />
+                <p className="text-sm font-semibold">{subscriptionState?.currentSubscription?.plan?.name ?? "No plan"}</p>
               </AppCard>
 
               <AppCard data-tour-id="vendor-add-product" className="p-5">
@@ -605,7 +579,6 @@ export function VendorLivePageContent() {
   const [productError, setProductError] = useState("");
   const [orderError, setOrderError] = useState("");
   const [vendorStall, setVendorStall] = useState<Stall | null>(null);
-  const [liveAccess, setLiveAccess] = useState<LiveAccessStatus | null>(null);
   const [isLiveLoading, setIsLiveLoading] = useState(true);
   const activeProductCount = products.filter((product) => product.status === "active").length;
   const pinned = pinnedProduct ?? products.find((product) => product.id === liveSession.pinnedProductId) ?? null;
@@ -639,11 +612,6 @@ export function VendorLivePageContent() {
         setVendorStall(stallResponse);
         setProducts(productResponse);
         setProductError("");
-        getVendorLiveAccess(stallResponse.id).then((response) => {
-          if (active) setLiveAccess(response);
-        }).catch(() => {
-          if (active) setLiveAccess(null);
-        });
         try {
           const response = await getLiveSessionState(stallResponse.id);
           if (!active) {
@@ -687,7 +655,6 @@ export function VendorLivePageContent() {
       } catch {
         if (active) {
           setVendorStall(null);
-          setLiveAccess(null);
           setLivekitConnection(null);
           setLiveSessionId("");
           setLiveStartedAt(null);
@@ -790,9 +757,6 @@ export function VendorLivePageContent() {
         vendor_id: currentVendor.id,
         stream_mode: streamMode
       });
-      if (response.live_access) {
-        setLiveAccess(response.live_access);
-      }
       const session = response.live_session;
       const sessionId = session.id ?? session.liveSessionId;
       if (sessionId) setLiveSessionId(sessionId);
@@ -955,7 +919,6 @@ export function VendorLivePageContent() {
                   </div>
                 )}
               </div>
-              {liveAccess && !liveAccess.canGoLive && !isLiveActive ? <Notice tone="warning" className="mt-4">{liveAccess.message} <Link href="/vendor/live-slots" className="font-semibold underline">See live slots</Link></Notice> : null}
             </AppCard>
 
             <AppCard data-tour-id="vendor-pin-product" className="p-4 sm:p-5">
