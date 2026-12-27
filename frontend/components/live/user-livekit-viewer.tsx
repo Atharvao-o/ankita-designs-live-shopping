@@ -1,7 +1,10 @@
 "use client";
 
-import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useTracks } from "@livekit/components-react";
+import { useEffect } from "react";
+import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useAudioPlayback, useTracks } from "@livekit/components-react";
 import { Track } from "livekit-client";
+import { VolumeX } from "lucide-react";
+import { buttonStyles } from "@/components/ui/button";
 import { LiveKitConnection } from "@/lib/types";
 
 export function UserLiveKitViewer({
@@ -27,7 +30,29 @@ export function UserLiveKitViewer({
     >
       <VendorOnlyVideo />
       <RoomAudioRenderer />
+      <SoundPrompt />
     </LiveKitRoom>
+  );
+}
+
+/** Browsers, phones above all, keep sound off until the viewer taps. Any tap on the page counts. */
+function SoundPrompt() {
+  const { canPlayAudio, startAudio } = useAudioPlayback();
+
+  useEffect(() => {
+    if (canPlayAudio) return;
+    // A refused attempt leaves the button up, so the next tap tries again.
+    const start = () => void startAudio().catch(() => undefined);
+    document.addEventListener("click", start);
+    return () => document.removeEventListener("click", start);
+  }, [canPlayAudio, startAudio]);
+
+  if (canPlayAudio) return null;
+  return (
+    <button type="button" className={buttonStyles("primary", "absolute left-1/2 top-24 z-10 -translate-x-1/2 gap-2 whitespace-nowrap shadow-lg")}>
+      <VolumeX className="h-5 w-5" aria-hidden />
+      Tap for sound
+    </button>
   );
 }
 

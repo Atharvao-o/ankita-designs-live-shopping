@@ -234,7 +234,10 @@ def join_stall_live_session(stall_id: str, db: Session = Depends(get_db)) -> dic
     session = get_active_live_session_for_stall(db, stall_id)
     if session is None:
         raise HTTPException(status_code=404, detail={"code": "LIVE_SESSION_NOT_ACTIVE", "message": "Live session is not active."})
-    session.viewer_count = (session.viewer_count or 0) + 1
+    # Added up by the database, so people joining at the same moment are all counted.
+    session.viewer_count = func.coalesce(LiveSession.viewer_count, 0) + 1
+    db.flush()
+    db.refresh(session)
     stall.viewer_count = session.viewer_count
     db.commit()
     db.refresh(session)
@@ -244,10 +247,12 @@ def join_stall_live_session(stall_id: str, db: Session = Depends(get_db)) -> dic
         .where(LiveChatMessage.live_session_id == session.id)
         .order_by(LiveChatMessage.created_at.asc())
     ).all()
+    # Must be unique: LiveKit disconnects the earlier viewer when an identity is reused.
+    identity = f"user-{uuid4().hex}"
     if livekit_service.is_configured():
         livekit = livekit_service.create_token(
             room_name=session.livekit_room_name,
-            identity=f"user-{session.viewer_count}",
+            identity=identity,
             role="user",
             stall_id=stall_id,
         )
@@ -257,7 +262,7 @@ def join_stall_live_session(stall_id: str, db: Session = Depends(get_db)) -> dic
             "url": None,
             "token": "",
             "room_name": session.livekit_room_name,
-            "identity": f"user-{session.viewer_count}",
+            "identity": identity,
             "role": "user",
             "stall_id": stall_id,
             "message": "LiveKit is not configured. Product catalogue and chat are available.",

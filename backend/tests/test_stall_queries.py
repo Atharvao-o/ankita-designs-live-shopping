@@ -14,6 +14,7 @@ from app.database import Base
 from app.models import Exhibition, LiveSession, Product, Stall, User, Vendor
 from app.models.order import Order, OrderItem
 from app.models.social import VendorFollow
+from app.routes.live_sessions import join_stall_live_session
 from app.routes.products import get_product
 from app.routes.stalls import get_exhibition_stalls
 from app.services.analytics_service import analytics_service
@@ -86,6 +87,19 @@ class StallQueryTests(unittest.TestCase):
         })
         self.db.expire_all()
         self.assertEqual(self.db.get(LiveSession, "stale").status, "ended")
+
+    def test_viewers_joining_together_are_counted_and_told_apart(self) -> None:
+        stall_id = self.make_event("fair", 1)[0]
+        self.add_live(stall_id, "fair-v0", "live-now", NOW)
+        self.db.commit()
+        with Session(self.db.get_bind(), autoflush=False) as other:
+            # Both have read the old count before either one joins.
+            self.db.get(LiveSession, "live-now").viewer_count
+            other.get(LiveSession, "live-now").viewer_count
+            first = join_stall_live_session(stall_id, self.db)
+            second = join_stall_live_session(stall_id, other)
+        self.assertNotEqual(first["livekit"]["identity"], second["livekit"]["identity"])
+        self.assertEqual(second["live_session"]["viewerCount"], 9)
 
     def test_a_product_says_who_sells_it(self) -> None:
         self.make_event("fair", 1)
