@@ -6,7 +6,7 @@ from app.schemas.checkout import CheckoutCreateOrderRequest
 from app.schemas.order import CheckoutResponse
 from app.services.auth_context import current_user_from_request
 from app.services.cart_service import cart_service
-from app.services.db_data_service import serialize_order
+from app.services.db_data_service import serialize_orders
 from app.services.order_service import order_service
 
 router = APIRouter(tags=["checkout"])
@@ -27,5 +27,5 @@ def create_order(payload: CheckoutCreateOrderRequest, request: Request, db: Sess
         expected_total=payload.total_amount,
     )
     cart_service.clear(db, user.id)
-    placed = [serialize_order(db, order) for order in orders]
+    placed = serialize_orders(db, orders)
     return {**placed[0], "orders": placed}

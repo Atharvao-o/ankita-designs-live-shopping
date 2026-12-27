@@ -22,12 +22,15 @@ from app.services.auth_context import current_user_from_request
 from app.services.db_data_service import (
     now_utc,
     serialize_exhibition,
+    serialize_exhibitions,
     serialize_live_session,
     serialize_order,
+    serialize_orders,
     serialize_product,
     serialize_stall,
     serialize_vendor,
     serialize_vendor_request,
+    serialize_vendor_requests,
     status_payload,
 )
 from app.services.livekit_service import livekit_service
@@ -233,7 +236,7 @@ def resubmit_vendor_application(
 @router.get("/exhibitions")
 def get_vendor_exhibitions(db: Session = Depends(get_db)) -> list[dict]:
     exhibitions = db.scalars(select(Exhibition).where(Exhibition.status != "draft").order_by(Exhibition.start_at.asc())).all()
-    return [serialize_exhibition(db, exhibition) for exhibition in exhibitions]
+    return serialize_exhibitions(db, exhibitions)
 
 
 @router.get("/exhibitions/requests")
@@ -245,7 +248,7 @@ def get_vendor_exhibition_requests(request: Request, db: Session = Depends(get_d
         .where(VendorExhibitionRequest.vendor_id == vendor.id)
         .order_by(VendorExhibitionRequest.requested_at.desc())
     ).all()
-    return [serialize_vendor_request(db, item) for item in requests]
+    return serialize_vendor_requests(db, requests)
 
 
 @router.post("/exhibitions/{exhibition_id}/request-join")
@@ -592,7 +595,7 @@ def pin_vendor_product(live_session_id: str, payload: LiveSessionPinProductReque
 @router.get("/orders", response_model=list[OrderResponse])
 def get_vendor_orders(request: Request, db: Session = Depends(get_db)) -> list[dict]:
     vendor = current_vendor_or_401(request, db)
-    return [serialize_order(db, order) for order in order_service.list_vendor_orders(db, vendor.id)]
+    return serialize_orders(db, order_service.list_vendor_orders(db, vendor.id))
 
 
 @router.patch("/orders/{order_id}/status", response_model=OrderResponse)

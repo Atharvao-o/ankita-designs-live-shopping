@@ -161,20 +161,37 @@ def sync_exhibition_completion(db: Session, exhibition: Exhibition) -> None:
 
 
 def serialize_exhibition(db: Session, exhibition: Exhibition) -> dict:
-    sync_exhibition_completion(db, exhibition)
-    countdown = status_payload(exhibition)
-    stall_ids = select(Stall.id).where(Stall.exhibition_id == exhibition.id)
-    # One round trip for all four counts.
-    stall_count, assigned_count, live_count, pending_requests = db.execute(
-        select(
-            select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id).scalar_subquery(),
-            select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id, Stall.vendor_id.is_not(None)).scalar_subquery(),
-            select(func.count(LiveSession.id)).where(LiveSession.stall_id.in_(stall_ids), LiveSession.status == "live").scalar_subquery(),
-            select(func.count(VendorExhibitionRequest.id))
-            .where(VendorExhibitionRequest.exhibition_id == exhibition.id, VendorExhibitionRequest.status == "pending")
-            .scalar_subquery(),
+    return serialize_exhibitions(db, [exhibition])[0]
+
+
+def serialize_exhibitions(db: Session, exhibitions: list[Exhibition]) -> list[dict]:
+    if not exhibitions:
+        return []
+    for exhibition in exhibitions:
+        sync_exhibition_completion(db, exhibition)
+    # One round trip for every count of every exhibition.
+    counts = {
+        row[0]: tuple(row[1:])
+        for row in db.execute(
+            select(
+                Exhibition.id,
+                select(func.count(Stall.id)).where(Stall.exhibition_id == Exhibition.id).scalar_subquery(),
+                select(func.count(Stall.id)).where(Stall.exhibition_id == Exhibition.id, Stall.vendor_id.is_not(None)).scalar_subquery(),
+                select(func.count(LiveSession.id))
+                .join(Stall, Stall.id == LiveSession.stall_id)
+                .where(Stall.exhibition_id == Exhibition.id, LiveSession.status == "live")
+                .scalar_subquery(),
+                select(func.count(VendorExhibitionRequest.id))
+                .where(VendorExhibitionRequest.exhibition_id == Exhibition.id, VendorExhibitionRequest.status == "pending")
+                .scalar_subquery(),
+            ).where(Exhibition.id.in_([exhibition.id for exhibition in exhibitions]))
         )
-    ).one()
+    }
+    return [_exhibition_payload(exhibition, *counts.get(exhibition.id, (0, 0, 0, 0))) for exhibition in exhibitions]
+
+
+def _exhibition_payload(exhibition: Exhibition, stall_count: int, assigned_count: int, live_count: int, pending_requests: int) -> dict:
+    countdown = status_payload(exhibition)
     if countdown["status"] != "live":
         live_count = 0
     configured_stall_count = exhibition.stall_count or stall_count
@@ -465,7 +482,17 @@ def generate_stalls_for_exhibition(
 
 
 def serialize_vendor_request(db: Session, request: VendorExhibitionRequest) -> dict:
-    vendor = db.get(Vendor, request.vendor_id)
+    return serialize_vendor_requests(db, [request])[0]
+
+
+def serialize_vendor_requests(db: Session, requests: list[VendorExhibitionRequest]) -> list[dict]:
+    if not requests:
+        return []
+    vendors = {vendor.id: vendor for vendor in db.scalars(select(Vendor).where(Vendor.id.in_({request.vendor_id for request in requests})))}
+    return [_vendor_request_payload(request, vendors.get(request.vendor_id)) for request in requests]
+
+
+def _vendor_request_payload(request: VendorExhibitionRequest, vendor: Vendor | None) -> dict:
     return {
         "id": request.id,
         "exhibition_id": request.exhibition_id,
@@ -528,16 +555,40 @@ def serialize_message(message: LiveChatMessage) -> dict:
 
 
 def serialize_order(db: Session, order: Order) -> dict:
-    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    customer = db.get(User, order.user_id)
+    return serialize_orders(db, [order])[0]
+
+
+def serialize_orders(db: Session, orders: list[Order]) -> list[dict]:
+    if not orders:
+        return []
+    order_ids = [order.id for order in orders]
+    items: dict[str, list[tuple]] = {}
+    for item, product, vendor, exhibition_id in db.execute(
+        select(OrderItem, Product, Vendor, Stall.exhibition_id)
+        .outerjoin(Product, Product.id == OrderItem.product_id)
+        .outerjoin(Vendor, Vendor.id == OrderItem.vendor_id)
+        .outerjoin(Stall, Stall.id == Product.stall_id)
+        .where(OrderItem.order_id.in_(order_ids))
+    ):
+        items.setdefault(item.order_id, []).append((item, product, vendor, exhibition_id))
+    customers = {user.id: user for user in db.scalars(select(User).where(User.id.in_({order.user_id for order in orders})))}
+    payment_methods: dict[str, str] = {}
+    for order_id, provider in db.execute(select(Payment.order_id, Payment.provider).where(Payment.order_id.in_(order_ids))):
+        payment_methods.setdefault(order_id, provider)
+    return [
+        _order_payload(order, items.get(order.id, []), customers.get(order.user_id), payment_methods.get(order.id)) for order in orders
+    ]
+
+
+def _order_payload(order: Order, items: list[tuple], customer: User | None, payment_method: str | None) -> dict:
     serialized_items = []
     first_product: Product | None = None
     first_vendor: Vendor | None = None
-    for item in items:
-        product = db.get(Product, item.product_id)
-        vendor = db.get(Vendor, item.vendor_id)
+    first_exhibition_id: str | None = None
+    for item, product, vendor, exhibition_id in items:
         if first_product is None:
             first_product = product
+            first_exhibition_id = exhibition_id
         if first_vendor is None:
             first_vendor = vendor
         serialized_items.append({
@@ -551,11 +602,10 @@ def serialize_order(db: Session, order: Order) -> dict:
             "vendorName": vendor.display_name if vendor else "Vendor unavailable",
             "image": ((product.images or ["/products/product-placeholder.png"])[0] if product else "/products/product-placeholder.png"),
         })
-    first_stall = db.get(Stall, first_product.stall_id) if first_product else None
     return {
         "id": order.id,
         "userId": order.user_id,
-        "exhibitionId": first_stall.exhibition_id if first_stall else "",
+        "exhibitionId": first_exhibition_id or "",
         "stallId": first_product.stall_id if first_product else "",
         "vendorId": first_vendor.id if first_vendor else "",
         "totalAmount": as_int(order.total_amount),
@@ -565,7 +615,7 @@ def serialize_order(db: Session, order: Order) -> dict:
         "commissionAmount": as_int(order.commission_amount),
         "vendorPayoutAmount": as_int(order.vendor_payout_amount),
         "paymentStatus": order.payment_status,
-        "paymentMethod": db.scalar(select(Payment.provider).where(Payment.order_id == order.id)),
+        "paymentMethod": payment_method,
         "orderStatus": order.order_status,
         "createdAt": to_iso(order.created_at),
         "shippingAddress": order.shipping_address,

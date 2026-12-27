@@ -411,12 +411,9 @@ export interface AdminRecentActivity {
 export interface AdminDashboardResponse {
   totals: AdminDashboardTotals;
   activeExhibitions: Array<Exhibition & { ordersCount?: number }>;
-  recentStalls: Stall[];
   vendorRequests: VendorExhibitionRequest[];
-  recentOrders: Order[];
   recentActivities: AdminRecentActivity[];
   vendorPerformance: AdminAnalytics["vendorPerformance"];
-  analytics: AdminAnalytics;
 }
 
 export interface LiveKitTokenPayload {

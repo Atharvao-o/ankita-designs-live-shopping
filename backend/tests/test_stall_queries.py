@@ -12,9 +12,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app.models import Exhibition, LiveSession, Product, Stall, User, Vendor
+from app.models.order import Order, OrderItem
 from app.models.social import VendorFollow
 from app.routes.products import get_product
 from app.routes.stalls import get_exhibition_stalls
+from app.services.analytics_service import analytics_service
 from app.services.db_data_service import generate_stalls_for_exhibition
 
 NOW = datetime.utcnow()
@@ -88,6 +90,34 @@ class StallQueryTests(unittest.TestCase):
     def test_a_product_says_who_sells_it(self) -> None:
         self.make_event("fair", 1)
         self.assertEqual(get_product("fair-v0-p", self.db)["vendorName"], "Shop fair-v0")
+
+    def dashboard(self) -> tuple[dict, int]:
+        self.db.expunge_all()
+        self.queries = 0
+        return analytics_service.get_admin_dashboard(self.db), self.queries
+
+    def test_the_admin_overview_does_not_slow_down_as_it_fills_up(self) -> None:
+        def sell(key: str, vendor: str, status: str, quantity: int) -> None:
+            self.db.add(Order(id=key, user_id="admin", total_amount=10 * quantity, payment_status=status, order_status="placed"))
+            self.db.add(OrderItem(id=f"{key}-i", order_id=key, vendor_id=vendor, product_id=f"{vendor}-p", quantity=quantity, unit_price=10, total_price=10 * quantity))
+
+        self.add_live(self.make_event("small", 2)[0], "small-v0", "live-now", NOW)
+        sell("o1", "small-v0", "paid", 2)
+        self.db.commit()
+        _, small = self.dashboard()
+        self.make_event("big", 60)
+        for n in range(20):
+            sell(f"b{n}", f"big-v{n}", "paid", 3 + n)
+        sell("unpaid", "big-v1", "pending", 50)
+        self.db.commit()
+        data, big = self.dashboard()
+        self.assertEqual(big, small)
+        self.assertLessEqual(big, 12)
+        totals = data["totals"]
+        self.assertEqual((totals["orders"], totals["vendors"], totals["stalls"], totals["unassignedStalls"], totals["liveVisitors"]), (22, 62, 62, 0, 7))
+        self.assertEqual(totals["revenue"], 10 * (2 + sum(range(3, 23))))
+        self.assertEqual(data["vendorPerformance"][0], {"vendorId": "big-v19", "vendor": "Shop big-v19", "revenue": 220, "viewers": 0, "orders": 1})
+        self.assertEqual({e["id"]: e["ordersCount"] for e in data["activeExhibitions"]}, {"small": 1, "big": 21})
 
 
 if __name__ == "__main__":

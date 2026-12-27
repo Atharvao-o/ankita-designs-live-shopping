@@ -11,14 +11,14 @@ from app.models.vendor_exhibition_request import VendorExhibitionRequest
 from app.services.db_data_service import (
     end_stale_live_session,
     is_live_session_current,
-    serialize_exhibition,
     serialize_live_session,
-    serialize_order,
     serialize_product,
     serialize_stall,
-    serialize_stalls,
     serialize_vendor,
+    serialize_exhibitions,
+    serialize_orders,
     serialize_vendor_request,
+    serialize_vendor_requests,
     to_iso,
 )
 
@@ -56,7 +56,7 @@ class AnalyticsService:
             .where(Order.id.in_(vendor_order_ids))
             .order_by(Order.created_at.desc())
         ).all()
-        orders = [serialize_order(db, order) for order in vendor_orders]
+        orders = serialize_orders(db, vendor_orders)
         products_sold = db.scalar(select(func.coalesce(func.sum(OrderItem.quantity), 0)).where(OrderItem.vendor_id == vendor_id)) or 0
         product_count = db.scalar(select(func.count(Product.id)).where(Product.vendor_id == vendor_id)) or 0
         order_count = db.scalar(select(func.count(func.distinct(OrderItem.order_id))).where(OrderItem.vendor_id == vendor_id)) or 0
@@ -123,52 +123,57 @@ class AnalyticsService:
         }
 
     def get_admin_analytics(self, db: Session) -> dict:
-        total_revenue = db.scalar(
-            select(func.coalesce(func.sum(Order.total_amount), 0)).where(Order.payment_status == "paid")
-        ) or 0
-        orders = db.scalar(select(func.count(Order.id))) or 0
-        active_sessions = db.scalar(select(func.count(LiveSession.id)).where(LiveSession.status == "live")) or 0
-        total_visitors = db.scalar(
-            select(func.coalesce(func.sum(LiveSession.viewer_count), 0)).where(LiveSession.status == "live")
-        ) or 0
-        active_stalls = db.scalar(
-            select(func.count(Stall.id)).where(Stall.status.in_(["active", "assigned", "live"]))
-        ) or 0
-        recent_orders = [
-            serialize_order(db, order)
-            for order in db.scalars(select(Order).order_by(Order.created_at.desc()).limit(5)).all()
-        ]
-        top_session = db.scalar(select(LiveSession).order_by(LiveSession.viewer_count.desc()).limit(1))
-        top_stall = db.get(Stall, top_session.stall_id) if top_session else None
-        top_order_item = db.scalar(
-            select(OrderItem.product_id)
-            .group_by(OrderItem.product_id)
-            .order_by(func.sum(OrderItem.quantity).desc())
-            .limit(1)
+        recent_orders = db.scalars(select(Order).order_by(Order.created_at.desc()).limit(5)).all()
+        return {**self._admin_figures(db), "recentOrders": serialize_orders(db, recent_orders)}
+
+    def _admin_figures(self, db: Session) -> dict:
+        # One round trip for all the headline figures.
+        total_revenue, orders, active_sessions, total_visitors, active_stalls, top_stall, top_product = db.execute(
+            select(
+                select(func.coalesce(func.sum(Order.total_amount), 0)).where(Order.payment_status == "paid").scalar_subquery(),
+                select(func.count(Order.id)).scalar_subquery(),
+                select(func.count(LiveSession.id)).where(LiveSession.status == "live").scalar_subquery(),
+                select(func.coalesce(func.sum(LiveSession.viewer_count), 0)).where(LiveSession.status == "live").scalar_subquery(),
+                select(func.count(Stall.id)).where(Stall.status.in_(["active", "assigned", "live"])).scalar_subquery(),
+                select(Stall.name)
+                .where(Stall.id == select(LiveSession.stall_id).order_by(LiveSession.viewer_count.desc()).limit(1).scalar_subquery())
+                .scalar_subquery(),
+                select(Product.title)
+                .where(
+                    Product.id
+                    == select(OrderItem.product_id)
+                    .group_by(OrderItem.product_id)
+                    .order_by(func.sum(OrderItem.quantity).desc())
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                .scalar_subquery(),
+            )
+        ).one()
+        paid = (
+            select(
+                OrderItem.vendor_id,
+                func.sum(OrderItem.total_price).label("revenue"),
+                func.count(func.distinct(OrderItem.order_id)).label("orders"),
+            )
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.payment_status == "paid")
+            .group_by(OrderItem.vendor_id)
+            .subquery()
         )
-        top_product = db.get(Product, top_order_item) if top_order_item else None
-        vendor_performance = []
-        for vendor in db.scalars(select(Vendor).order_by(Vendor.created_at.desc())).all():
-            vendor_revenue = db.scalar(
-                select(func.coalesce(func.sum(OrderItem.total_price), 0))
-                .join(Order, Order.id == OrderItem.order_id)
-                .where(OrderItem.vendor_id == vendor.id, Order.payment_status == "paid")
-            ) or 0
-            vendor_viewers = db.scalar(
-                select(func.coalesce(func.sum(LiveSession.viewer_count), 0)).where(LiveSession.vendor_id == vendor.id)
-            ) or 0
-            if vendor_revenue or vendor_viewers:
-                vendor_performance.append({
-                    "vendorId": vendor.id,
-                    "vendor": vendor.display_name,
-                    "revenue": int(vendor_revenue),
-                    "viewers": int(vendor_viewers),
-                    "orders": int(db.scalar(
-                        select(func.count(func.distinct(OrderItem.order_id)))
-                        .join(Order, Order.id == OrderItem.order_id)
-                        .where(OrderItem.vendor_id == vendor.id, Order.payment_status == "paid")
-                    ) or 0),
-                })
+        viewers = (
+            select(LiveSession.vendor_id, func.sum(LiveSession.viewer_count).label("viewers")).group_by(LiveSession.vendor_id).subquery()
+        )
+        vendor_performance = [
+            {"vendorId": vendor_id, "vendor": name, "revenue": int(revenue or 0), "viewers": int(watched or 0), "orders": int(sold or 0)}
+            for vendor_id, name, revenue, watched, sold in db.execute(
+                select(Vendor.id, Vendor.display_name, paid.c.revenue, viewers.c.viewers, paid.c.orders)
+                .outerjoin(paid, paid.c.vendor_id == Vendor.id)
+                .outerjoin(viewers, viewers.c.vendor_id == Vendor.id)
+                .order_by(Vendor.created_at.desc())
+            )
+            if revenue or watched
+        ]
         vendor_performance.sort(key=lambda item: (item["revenue"], item["viewers"]), reverse=True)
         conversion_rate = f"{((orders / total_visitors) * 100):.1f}%" if total_visitors else "0%"
         return {
@@ -178,36 +183,33 @@ class AnalyticsService:
             "orders": int(orders),
             "revenue": int(total_revenue),
             "conversionRate": conversion_rate,
-            "topStall": top_stall.name if top_stall else None,
-            "topProduct": top_product.title if top_product else None,
+            "topStall": top_stall,
+            "topProduct": top_product,
             "vendorPerformance": vendor_performance[:5],
-            "recentOrders": recent_orders,
         }
 
     def get_admin_dashboard(self, db: Session) -> dict:
         operational_exhibition_statuses = ["live", "scheduled", "paused"]
-        total_exhibitions = db.scalar(select(func.count(Exhibition.id))) or 0
-        active_exhibitions = db.scalar(
-            select(func.count(Exhibition.id)).where(Exhibition.status.in_(operational_exhibition_statuses))
-        ) or 0
-        upcoming_exhibitions = db.scalar(
-            select(func.count(Exhibition.id)).where(Exhibition.status == "scheduled")
-        ) or 0
-        total_vendors = db.scalar(select(func.count(Vendor.id))) or 0
-        pending_vendors = db.scalar(select(func.count(Vendor.id)).where(Vendor.status == "pending")) or 0
-        approved_vendors = db.scalar(select(func.count(Vendor.id)).where(Vendor.status == "approved")) or 0
-        total_stalls = db.scalar(select(func.count(Stall.id))) or 0
-        assigned_stalls = db.scalar(select(func.count(Stall.id)).where(Stall.vendor_id.is_not(None))) or 0
-        unassigned_stalls = db.scalar(select(func.count(Stall.id)).where(Stall.vendor_id.is_(None))) or 0
-        total_orders = db.scalar(select(func.count(Order.id))) or 0
-        total_revenue = db.scalar(
-            select(func.coalesce(func.sum(Order.total_amount), 0)).where(Order.payment_status == "paid")
-        ) or 0
-        live_sessions = db.scalar(select(func.count(LiveSession.id)).where(LiveSession.status == "live")) or 0
-        live_visitors = db.scalar(
-            select(func.coalesce(func.sum(LiveSession.viewer_count), 0)).where(LiveSession.status == "live")
-        ) or 0
-        conversion = round((float(total_orders) / float(live_visitors)) * 100, 1) if live_visitors else 0
+        def count(column, *where):
+            return select(func.count(column)).where(*where).scalar_subquery()
+
+        # One round trip for all the counts.
+        (
+            total_exhibitions, active_exhibitions, upcoming_exhibitions,
+            total_vendors, pending_vendors, approved_vendors,
+            total_stalls, assigned_stalls,
+        ) = db.execute(
+            select(
+                count(Exhibition.id),
+                count(Exhibition.id, Exhibition.status.in_(operational_exhibition_statuses)),
+                count(Exhibition.id, Exhibition.status == "scheduled"),
+                count(Vendor.id),
+                count(Vendor.id, Vendor.status == "pending"),
+                count(Vendor.id, Vendor.status == "approved"),
+                count(Stall.id),
+                count(Stall.id, Stall.vendor_id.is_not(None)),
+            )
+        ).one()
 
         exhibition_records = db.scalars(
             select(Exhibition)
@@ -215,51 +217,39 @@ class AnalyticsService:
             .order_by(Exhibition.start_at.asc(), Exhibition.created_at.desc())
             .limit(6)
         ).all()
-        active_exhibition_payload = []
-        for exhibition in exhibition_records:
-            serialized = serialize_exhibition(db, exhibition)
-            stall_ids = select(Stall.id).where(Stall.exhibition_id == exhibition.id)
-            serialized["ordersCount"] = int(db.scalar(
-                select(func.count(func.distinct(OrderItem.order_id)))
-                .join(Product, Product.id == OrderItem.product_id)
-                .where(Product.stall_id.in_(stall_ids))
-            ) or 0)
-            active_exhibition_payload.append(serialized)
+        order_counts = dict(
+            db.execute(
+                select(Stall.exhibition_id, func.count(func.distinct(OrderItem.order_id)))
+                .join(Product, Product.stall_id == Stall.id)
+                .join(OrderItem, OrderItem.product_id == Product.id)
+                .where(Stall.exhibition_id.in_([exhibition.id for exhibition in exhibition_records]))
+                .group_by(Stall.exhibition_id)
+            ).all()
+        )
+        active_exhibition_payload = [
+            {**item, "ordersCount": int(order_counts.get(item["id"], 0))} for item in serialize_exhibitions(db, exhibition_records)
+        ]
 
-        recent_stall_payload = serialize_stalls(db, db.scalars(
-            select(Stall)
-            .order_by(Stall.updated_at.desc().nulls_last(), Stall.created_at.desc().nulls_last(), Stall.id.asc())
-            .limit(8)
+        vendor_requests = serialize_vendor_requests(db, db.scalars(
+            select(VendorExhibitionRequest)
+            .order_by(VendorExhibitionRequest.requested_at.desc().nulls_last(), VendorExhibitionRequest.id.desc())
+            .limit(6)
         ).all())
 
-        vendor_requests = [
-            serialize_vendor_request(db, request)
-            for request in db.scalars(
-                select(VendorExhibitionRequest)
-                .order_by(VendorExhibitionRequest.requested_at.desc().nulls_last(), VendorExhibitionRequest.id.desc())
-                .limit(6)
-            ).all()
-        ]
-
-        recent_orders = [
-            serialize_order(db, order)
-            for order in db.scalars(select(Order).order_by(Order.created_at.desc()).limit(6)).all()
-        ]
-
         recent_activities = []
-        for request in db.scalars(
-            select(VendorExhibitionRequest)
+        for request, vendor_name, exhibition_title in db.execute(
+            select(VendorExhibitionRequest, Vendor.display_name, Exhibition.title)
+            .outerjoin(Vendor, Vendor.id == VendorExhibitionRequest.vendor_id)
+            .outerjoin(Exhibition, Exhibition.id == VendorExhibitionRequest.exhibition_id)
             .where(VendorExhibitionRequest.status == "pending")
             .order_by(VendorExhibitionRequest.requested_at.desc().nulls_last())
             .limit(3)
         ).all():
-            vendor = db.get(Vendor, request.vendor_id)
-            exhibition = db.get(Exhibition, request.exhibition_id)
             recent_activities.append({
                 "id": f"request-{request.id}",
                 "type": "vendor_request",
                 "title": "Vendor participation request",
-                "description": f"{vendor.display_name if vendor else 'Vendor'} requested {exhibition.title if exhibition else 'an exhibition'}",
+                "description": f"{vendor_name or 'Vendor'} requested {exhibition_title or 'an exhibition'}",
                 "status": request.status,
                 "createdAt": to_iso(request.requested_at),
                 "href": "/admin/vendors",
@@ -274,26 +264,26 @@ class AnalyticsService:
                 "createdAt": to_iso(order.created_at),
                 "href": "/admin/orders",
             })
-        for session in db.scalars(
-            select(LiveSession)
+        for session, vendor_name in db.execute(
+            select(LiveSession, Vendor.display_name)
+            .outerjoin(Vendor, Vendor.id == LiveSession.vendor_id)
             .where(LiveSession.status == "live")
             .order_by(LiveSession.started_at.desc().nulls_last())
             .limit(2)
         ).all():
-            vendor = db.get(Vendor, session.vendor_id)
             recent_activities.append({
                 "id": f"live-{session.id}",
                 "type": "live_session",
                 "title": "Live session active",
-                "description": f"{vendor.display_name if vendor else 'Vendor'} is live",
+                "description": f"{vendor_name or 'Vendor'} is live",
                 "status": session.status,
                 "createdAt": to_iso(session.started_at),
                 "href": "/admin/exhibitions",
             })
         recent_activities.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
 
-        analytics = self.get_admin_analytics(db)
-        analytics["vendorPerformance"] = analytics["vendorPerformance"][:5]
+        analytics = self._admin_figures(db)
+        conversion = round(analytics["orders"] / analytics["totalVisitors"] * 100, 1) if analytics["totalVisitors"] else 0
         return {
             "totals": {
                 "exhibitions": int(total_exhibitions),
@@ -304,20 +294,17 @@ class AnalyticsService:
                 "approvedVendors": int(approved_vendors),
                 "stalls": int(total_stalls),
                 "assignedStalls": int(assigned_stalls),
-                "unassignedStalls": int(unassigned_stalls),
-                "orders": int(total_orders),
-                "revenue": int(total_revenue),
-                "liveSessions": int(live_sessions),
-                "liveVisitors": int(live_visitors),
+                "unassignedStalls": int(total_stalls - assigned_stalls),
+                "orders": analytics["orders"],
+                "revenue": analytics["revenue"],
+                "liveSessions": analytics["liveSessions"],
+                "liveVisitors": analytics["totalVisitors"],
                 "conversion": conversion,
             },
             "activeExhibitions": active_exhibition_payload,
-            "recentStalls": recent_stall_payload,
             "vendorRequests": vendor_requests,
-            "recentOrders": recent_orders,
             "recentActivities": recent_activities[:8],
             "vendorPerformance": analytics["vendorPerformance"],
-            "analytics": analytics,
         }
 
 

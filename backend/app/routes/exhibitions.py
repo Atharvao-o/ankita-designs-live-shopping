@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models.exhibition import Exhibition
 from app.models.stall import Stall
 from app.schemas.exhibition import ExhibitionEntryResponse, ExhibitionResponse, ExhibitionStatusResponse
-from app.services.db_data_service import serialize_exhibition, serialize_stalls, status_payload, sync_exhibition_completion
+from app.services.db_data_service import serialize_exhibition, serialize_exhibitions, serialize_stalls, status_payload, sync_exhibition_completion
 
 router = APIRouter(tags=["exhibitions"])
 
@@ -27,7 +27,7 @@ def get_exhibitions(db: Session = Depends(get_db)) -> list[dict]:
         .where(Exhibition.status != "draft")
         .order_by(Exhibition.start_at.asc())
     ).all()
-    return [serialize_exhibition(db, exhibition) for exhibition in exhibitions]
+    return serialize_exhibitions(db, exhibitions)
 
 
 @router.get("/exhibitions/{exhibition_id}", response_model=ExhibitionResponse)

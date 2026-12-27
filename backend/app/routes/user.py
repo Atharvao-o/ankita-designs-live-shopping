@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services.auth_context import current_user_from_request
-from app.services.db_data_service import serialize_order, to_iso
+from app.services.db_data_service import serialize_orders, to_iso
 from app.services.order_service import order_service
 
 router = APIRouter(prefix="/user", tags=["user"])
@@ -55,7 +55,7 @@ def get_user_orders(request: Request, db: Session = Depends(get_db)) -> list[dic
     user = current_user_from_request(request, db)
     if user is None:
         raise HTTPException(status_code=401, detail={"code": "UNAUTHORIZED", "message": "Login required."})
-    return [serialize_order(db, order) for order in order_service.list_user_orders(db, user.id)]
+    return serialize_orders(db, order_service.list_user_orders(db, user.id))
 
 
 @router.get("/profile")

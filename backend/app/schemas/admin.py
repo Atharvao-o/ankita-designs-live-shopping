@@ -54,9 +54,6 @@ class AdminRecentActivity(BaseModel):
 class AdminDashboardResponse(BaseModel):
     totals: AdminDashboardTotals
     activeExhibitions: list[dict]
-    recentStalls: list[dict]
     vendorRequests: list[dict]
-    recentOrders: list[OrderResponse]
     recentActivities: list[AdminRecentActivity]
     vendorPerformance: list[VendorPerformancePoint]
-    analytics: AdminAnalyticsResponse

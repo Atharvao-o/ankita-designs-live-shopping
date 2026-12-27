@@ -29,11 +29,14 @@ from app.services.db_data_service import (
     generate_stalls_for_exhibition,
     now_utc,
     serialize_exhibition,
+    serialize_exhibitions,
     serialize_order,
+    serialize_orders,
     serialize_stall,
     serialize_stalls,
     serialize_vendor,
     serialize_vendor_request,
+    serialize_vendor_requests,
     unique_exhibition_id,
     validate_schedule,
 )
@@ -183,7 +186,7 @@ def get_admin_analytics(db: Session = Depends(get_db)) -> dict:
 @router.get("/exhibitions")
 def get_admin_exhibitions(db: Session = Depends(get_db)) -> list[dict]:
     exhibitions = db.scalars(select(Exhibition).order_by(Exhibition.created_at.desc())).all()
-    return [serialize_exhibition(db, exhibition) for exhibition in exhibitions]
+    return serialize_exhibitions(db, exhibitions)
 
 
 @router.get("/exhibitions/{exhibition_id}")
@@ -278,7 +281,7 @@ def get_admin_exhibition_vendor_requests(exhibition_id: str, db: Session = Depen
         .where(VendorExhibitionRequest.exhibition_id == exhibition_id)
         .order_by(VendorExhibitionRequest.requested_at.desc())
     ).all()
-    return [serialize_vendor_request(db, request) for request in requests]
+    return serialize_vendor_requests(db, requests)
 
 
 @router.post("/exhibitions/{exhibition_id}/vendor-requests/{request_id}/accept")
@@ -427,7 +430,7 @@ def end_live_sessions_for_exhibition(db: Session, exhibition_id: str) -> None:
 @router.get("/orders", response_model=list[OrderResponse])
 def get_admin_orders(db: Session = Depends(get_db)) -> list[dict]:
     orders = db.scalars(select(Order).order_by(Order.created_at.desc())).all()
-    return [serialize_order(db, order) for order in orders]
+    return serialize_orders(db, orders)
 
 
 @router.patch("/orders/{order_id}/payment", response_model=OrderResponse)
