@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models.exhibition import Exhibition
 from app.models.stall import Stall
 from app.schemas.exhibition import ExhibitionEntryResponse, ExhibitionResponse, ExhibitionStatusResponse
-from app.services.db_data_service import serialize_exhibition, serialize_stall, status_payload, sync_exhibition_completion
+from app.services.db_data_service import serialize_exhibition, serialize_stalls, status_payload, sync_exhibition_completion
 
 router = APIRouter(tags=["exhibitions"])
 
@@ -58,5 +58,5 @@ def get_exhibition_entry(exhibition_id: str, db: Session = Depends(get_db)) -> d
         "exhibition_status": countdown["status"],
         "countdown": countdown,
         "exhibition": serialize_exhibition(db, exhibition),
-        "stalls": [serialize_stall(db, stall) for stall in stalls] if countdown["can_user_enter"] else [],
+        "stalls": serialize_stalls(db, stalls) if countdown["can_user_enter"] else [],
     }

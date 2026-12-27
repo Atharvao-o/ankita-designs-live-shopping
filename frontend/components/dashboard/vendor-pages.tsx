@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Boxes, CalendarDays, CheckCircle2, Circle, Radio, ShoppingBag } from "lucide-react";
 import { RoleShell, WorkspacePage } from "@/components/layout/role-shell";
@@ -395,10 +395,31 @@ export function VendorProductsPageContent() {
   const [compareAtPrice, setCompareAtPrice] = useState("");
   const [stock, setStock] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [editing, setEditing] = useState<Product | null>(null);
   const [productError, setProductError] = useState("");
+  const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+
+  const fillForm = (product: Product | null) => {
+    setEditing(product);
+    setTitle(product?.title ?? "");
+    setDescription(product?.description ?? "");
+    setPrice(product ? String(product.price) : "");
+    setCompareAtPrice(product && product.compareAtPrice > product.price ? String(product.compareAtPrice) : "");
+    setStock(product ? String(product.stock) : "");
+    setImageUrl(product?.images[0] ?? "");
+    setFormError("");
+    setMessage("");
+  };
+
+  const startEditing = (product: Product) => {
+    fillForm(product);
+    nameRef.current?.focus({ preventScroll: true });
+    nameRef.current?.form?.scrollIntoView({ block: "start" });
+  };
 
   const loadProducts = async () => {
     setIsLoading(true);
@@ -428,48 +449,44 @@ export function VendorProductsPageContent() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage("");
-    setProductError("");
+    setFormError("");
     setIsSaving(true);
     try {
       const parsedPrice = Number(price);
       const parsedCompareAtPrice = compareAtPrice ? Number(compareAtPrice) : parsedPrice;
       const parsedStock = Number(stock);
-      if (!title.trim() || !description.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0 || !Number.isFinite(parsedStock) || parsedStock < 0) {
-        setProductError("Fill in the name, description, price and stock.");
+      if (!title.trim() || (!editing && !description.trim()) || !Number.isFinite(parsedPrice) || parsedPrice <= 0 || !Number.isFinite(parsedStock) || parsedStock < 0) {
+        setFormError("Fill in the name, description, price and stock.");
         return;
       }
       if (!Number.isFinite(parsedCompareAtPrice) || parsedCompareAtPrice < parsedPrice) {
-        setProductError("The original price must be higher than the selling price, or left empty.");
+        setFormError("The original price must be higher than the selling price, or left empty.");
         return;
       }
       if (!vendorStall?.id) {
-        setProductError("You need a stall before you can add products.");
+        setFormError("You need a stall before you can add products.");
         return;
       }
       if (!imageUrl.trim()) {
-        setProductError("Add a photo of the product first.");
+        setFormError("Add a photo of the product first.");
         return;
       }
-      await createVendorProduct({
-        title: title.trim(),
-        description: description.trim(),
-        price: parsedPrice,
-        compareAtPrice: parsedCompareAtPrice,
-        stock: parsedStock,
-        images: imageUrl.trim() ? [imageUrl.trim()] : [],
-        stallId: vendorStall?.id ?? "",
-        status: "active"
-      });
-      setTitle("");
-      setDescription("");
-      setPrice("");
-      setCompareAtPrice("");
-      setStock("");
-      setImageUrl("");
-      setMessage("Product added.");
+      const details = { title: title.trim(), description: description.trim(), price: parsedPrice, compareAtPrice: parsedCompareAtPrice };
+      if (editing) {
+        await patchVendorProduct(editing.id, {
+          ...details,
+          images: [imageUrl.trim(), ...editing.images.slice(1)],
+          // Sent only when changed, so an order placed while this form was open still counts.
+          ...(parsedStock === editing.stock ? {} : { stock: parsedStock })
+        });
+      } else {
+        await createVendorProduct({ ...details, stock: parsedStock, images: [imageUrl.trim()], stallId: vendorStall.id, status: "active" });
+      }
+      fillForm(null);
+      setMessage(editing ? "Changes saved." : "Product added.");
       await loadProducts();
     } catch (error) {
-      setProductError(error instanceof Error ? error.message : "Could not add the product.");
+      setFormError(error instanceof Error ? error.message : editing ? "Could not save your changes." : "Could not add the product.");
     } finally {
       setIsSaving(false);
     }
@@ -478,30 +495,34 @@ export function VendorProductsPageContent() {
   return (
     <RoleShell role="vendor">
       <WorkspacePage title="Products" description={vendorStall ? `Sold from ${vendorStall.name}` : undefined} action={<a href="#add-product" className={buttonStyles("primary", "xl:hidden")}>Add a product</a>}>
-        <ActionMessage error={productError} message={message} />
+        <ActionMessage error={productError} />
         {!isLoading && !vendorStall && !productError ? <Notice tone="warning" className="mb-4">You need a stall before you can add products. <Link href="/vendor/exhibitions" className="font-semibold underline">Join an exhibition</Link></Notice> : null}
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
           <section aria-label="Your products" className="app-card p-4 sm:p-5">
             {isLoading && !products.length ? (
               <AppLoadingState rows={4} />
             ) : products.length ? (
-              <ul className="divide-y divide-border">{products.map((product) => <ProductRow key={product.id} product={product} onChanged={loadProducts} onError={setProductError} />)}</ul>
+              <ul className="divide-y divide-border">{products.map((product) => <ProductRow key={product.id} product={product} onEdit={startEditing} onChanged={loadProducts} onError={setProductError} />)}</ul>
             ) : productError ? <p className="text-sm text-muted-foreground">Your products will show here once they load.</p> : (
               <AppEmptyState compact className="!border-0" icon={Boxes} title="No products yet" description="Add at least 2 products so you can go live." />
             )}
           </section>
           <form id="add-product" data-tour-id="vendor-add-product" onSubmit={submit} className="app-card scroll-mt-20 p-5 xl:sticky xl:top-6">
-            <h2 className="mb-4 text-lg font-bold">Add a product</h2>
+            <h2 className="mb-4 text-lg font-bold">{editing ? "Edit product" : "Add a product"}</h2>
             <fieldset disabled={!vendorStall?.id} className="grid gap-4">
-              <Field label="Name"><input value={title} onChange={(event) => setTitle(event.target.value)} required className={fieldClass} /></Field>
-              <Field label="Description"><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Fabric, size, colour, care" required className={cn(fieldClass, "min-h-24")} /></Field>
+              <Field label="Name"><input ref={nameRef} value={title} onChange={(event) => setTitle(event.target.value)} required className={fieldClass} /></Field>
+              <Field label="Description"><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Fabric, size, colour, care" required={!editing} className={cn(fieldClass, "min-h-24")} /></Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Price (₹)"><input value={price} onChange={(event) => setPrice(event.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" required className={fieldClass} /></Field>
                 <Field label="Stock"><input value={stock} onChange={(event) => setStock(event.target.value.replace(/\D/g, ""))} inputMode="numeric" required className={fieldClass} /></Field>
               </div>
               <Field label="Original price (₹)" hint="Optional. Shown crossed out, with the discount."><input value={compareAtPrice} onChange={(event) => setCompareAtPrice(event.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" className={fieldClass} /></Field>
-              <ImageCropUpload uploadType="product_image" preset="product" value={imageUrl} label="Photo" onUploaded={setImageUrl} />
-              <button disabled={!vendorStall?.id || isSaving} className={buttonStyles("primary", "w-full")}>{isSaving ? "Adding…" : "Add product"}</button>
+              <ImageCropUpload key={editing?.id ?? "new"} uploadType="product_image" preset="product" value={imageUrl} label="Photo" onUploaded={setImageUrl} />
+              <ActionMessage error={formError} message={message} className="" />
+              <div className="flex gap-2">
+                <button disabled={!vendorStall?.id || isSaving} className={buttonStyles("primary", "flex-1")}>{editing ? (isSaving ? "Saving…" : "Save changes") : isSaving ? "Adding…" : "Add product"}</button>
+                {editing ? <button type="button" disabled={isSaving} onClick={() => fillForm(null)} className={buttonStyles("ghost")}>Cancel</button> : null}
+              </div>
             </fieldset>
           </form>
         </div>
@@ -510,7 +531,7 @@ export function VendorProductsPageContent() {
   );
 }
 
-function ProductRow({ product, onChanged, onError }: { product: Product; onChanged: () => Promise<void>; onError: (message: string) => void }) {
+function ProductRow({ product, onEdit, onChanged, onError }: { product: Product; onEdit: (product: Product) => void; onChanged: () => Promise<void>; onError: (message: string) => void }) {
   const [isBusy, setIsBusy] = useState(false);
   const isActive = product.status === "active";
   const run = async (action: () => Promise<unknown>) => {
@@ -538,6 +559,7 @@ function ProductRow({ product, onChanged, onError }: { product: Product; onChang
       </div>
       <div className="flex items-center gap-1 max-sm:w-full">
         <AppStatusPill status={isActive ? "on sale" : "hidden"} className="max-sm:mr-auto" />
+        <button type="button" disabled={isBusy} onClick={() => onEdit(product)} className={buttonStyles("ghost", "!px-3")} aria-label={`Edit ${product.title}`}>Edit</button>
         <button type="button" disabled={isBusy} onClick={() => void run(() => patchVendorProduct(product.id, { status: isActive ? "inactive" : "active" }))} className={buttonStyles("ghost", "!px-3")} aria-label={`${isActive ? "Hide" : "Show"} ${product.title}`}>{isActive ? "Hide" : "Show"}</button>
         <button type="button" disabled={isBusy} onClick={() => { if (window.confirm(`Delete "${product.title}"?`)) void run(() => deleteVendorProductApi(product.id)); }} className={buttonStyles("ghost", "!px-3 !text-destructive")} aria-label={`Delete ${product.title}`}>Delete</button>
       </div>

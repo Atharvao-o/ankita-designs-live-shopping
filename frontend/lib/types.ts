@@ -142,6 +142,8 @@ export interface Product {
   stock: number;
   status: "active" | "inactive";
   offerCode?: string;
+  /** Only sent for a single product. */
+  vendorName?: string | null;
 }
 
 export interface BargainSession {

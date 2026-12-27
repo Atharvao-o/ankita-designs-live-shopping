@@ -16,6 +16,7 @@ from app.services.db_data_service import (
     serialize_order,
     serialize_product,
     serialize_stall,
+    serialize_stalls,
     serialize_vendor,
     serialize_vendor_request,
     to_iso,
@@ -225,17 +226,11 @@ class AnalyticsService:
             ) or 0)
             active_exhibition_payload.append(serialized)
 
-        recent_stall_payload = []
-        recent_stalls = db.scalars(
+        recent_stall_payload = serialize_stalls(db, db.scalars(
             select(Stall)
             .order_by(Stall.updated_at.desc().nulls_last(), Stall.created_at.desc().nulls_last(), Stall.id.asc())
             .limit(8)
-        ).all()
-        for stall in recent_stalls:
-            serialized = serialize_stall(db, stall)
-            exhibition = db.get(Exhibition, stall.exhibition_id)
-            serialized["exhibitionTitle"] = exhibition.title if exhibition else None
-            recent_stall_payload.append(serialized)
+        ).all())
 
         vendor_requests = [
             serialize_vendor_request(db, request)

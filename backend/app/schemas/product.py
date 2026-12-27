@@ -20,6 +20,7 @@ class ProductResponse(BaseModel):
     codAvailable: bool | None = None
     courierCharge: int | None = None
     offerCode: str | None = None
+    vendorName: str | None = None
 
 
 class ProductCreateRequest(BaseModel):

@@ -193,12 +193,13 @@ export function ImageCropUpload({
           </div>
           <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium text-foreground">
             Zoom
-            <input type="range" min={1} max={3} step={0.05} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="w-full accent-primary" />
+            {/* Stops the form being sent with the old photo, or none, while this one is unfinished. */}
+            <input ref={(input) => input?.setCustomValidity(isUploading ? "Wait for the photo to finish uploading." : "Press Use this image first, or Cancel to keep things as they were.")} type="range" min={1} max={3} step={0.05} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="w-full accent-primary" />
           </label>
           <p className="truncate text-sm text-muted-foreground">{sourceFileName || cropPreset.label}</p>
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={isUploading} onClick={uploadCroppedImage} className={buttonStyles("primary", "flex-1")}>{isUploading ? "Uploading…" : "Use this image"}</button>
-            <button type="button" onClick={() => setSourceUrl("")} className={buttonStyles("ghost")}>Cancel</button>
+            <button type="button" disabled={isUploading} onClick={() => { setSourceUrl(""); setWarning(""); setError(""); }} className={buttonStyles("ghost")}>Cancel</button>
           </div>
         </div>
       ) : null}

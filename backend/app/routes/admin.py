@@ -31,6 +31,7 @@ from app.services.db_data_service import (
     serialize_exhibition,
     serialize_order,
     serialize_stall,
+    serialize_stalls,
     serialize_vendor,
     serialize_vendor_request,
     unique_exhibition_id,
@@ -266,7 +267,7 @@ def get_admin_exhibition_stalls(exhibition_id: str, db: Session = Depends(get_db
         .where(Stall.exhibition_id == exhibition_id)
         .order_by(Stall.position_index.asc().nulls_last(), Stall.stall_code.asc().nulls_last(), Stall.id.asc())
     ).all()
-    return [serialize_stall(db, stall) for stall in stalls]
+    return serialize_stalls(db, stalls)
 
 
 @router.get("/exhibitions/{exhibition_id}/vendor-requests")
@@ -487,7 +488,7 @@ def request_vendor_corrections(vendor_id: str, payload: VendorCorrectionRequest,
 @router.get("/stalls", response_model=list[StallResponse])
 def get_admin_stalls(db: Session = Depends(get_db)) -> list[dict]:
     stalls = db.scalars(select(Stall).order_by(Stall.exhibition_id.asc(), Stall.position_index.asc().nulls_last())).all()
-    return [serialize_stall(db, stall) for stall in stalls]
+    return serialize_stalls(db, stalls)
 
 
 @router.post("/stalls", response_model=StallResponse)

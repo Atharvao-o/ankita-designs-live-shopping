@@ -27,6 +27,7 @@ import {
   getProduct,
   getProducts,
   getPublicStalls,
+  getStall,
   getStallProducts,
   getUserSocial,
   getVendorBySlug,
@@ -88,7 +89,7 @@ export function slugify(value: string) {
 
 function vendorNameForProduct(product: Product, stalls: Stall[]) {
   const stall = stalls.find((item) => item.id === product.stallId);
-  return stall?.vendorName || stall?.assignedVendorName || stall?.name || "Vendor";
+  return stall?.vendorName || stall?.assignedVendorName || product.vendorName || stall?.name || "Vendor";
 }
 
 function postFromProduct(product: Product, stalls: Stall[]): SocialPost {
@@ -536,15 +537,17 @@ export function ProductDetailView({ productId }: { productId: string }) {
   useEffect(() => {
     let active = true;
     setProduct(null);
+    setStall(null);
+    setRelated([]);
     setImage(0);
     setError("");
     getProduct(productId)
       .then(async (response) => {
         if (!active) return;
         setProduct(response);
-        const [stalls, products] = await Promise.all([getPublicStalls().catch(() => []), getStallProducts(response.stallId).catch(() => [])]);
+        const [stallResponse, products] = await Promise.all([getStall(response.stallId).catch(() => null), getStallProducts(response.stallId).catch(() => [])]);
         if (!active) return;
-        setStall(stalls.find((item) => item.id === response.stallId) ?? null);
+        setStall(stallResponse);
         setRelated(products.filter((item) => item.id !== response.id && item.status === "active").slice(0, 8));
       })
       .catch((errorValue) => active && setError(isApiNotFoundError(errorValue) ? "It may have sold out or been removed by the vendor." : "Check your connection and reload the page."));

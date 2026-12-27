@@ -163,22 +163,20 @@ def sync_exhibition_completion(db: Session, exhibition: Exhibition) -> None:
 def serialize_exhibition(db: Session, exhibition: Exhibition) -> dict:
     sync_exhibition_completion(db, exhibition)
     countdown = status_payload(exhibition)
-    stall_count = db.scalar(select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id)) or 0
-    assigned_count = db.scalar(
-        select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id, Stall.vendor_id.is_not(None))
-    ) or 0
     stall_ids = select(Stall.id).where(Stall.exhibition_id == exhibition.id)
-    live_count = 0
-    if countdown["status"] == "live":
-        live_count = db.scalar(
-            select(func.count(LiveSession.id)).where(LiveSession.stall_id.in_(stall_ids), LiveSession.status == "live")
-        ) or 0
-    pending_requests = db.scalar(
-        select(func.count(VendorExhibitionRequest.id)).where(
-            VendorExhibitionRequest.exhibition_id == exhibition.id,
-            VendorExhibitionRequest.status == "pending",
+    # One round trip for all four counts.
+    stall_count, assigned_count, live_count, pending_requests = db.execute(
+        select(
+            select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id).scalar_subquery(),
+            select(func.count(Stall.id)).where(Stall.exhibition_id == exhibition.id, Stall.vendor_id.is_not(None)).scalar_subquery(),
+            select(func.count(LiveSession.id)).where(LiveSession.stall_id.in_(stall_ids), LiveSession.status == "live").scalar_subquery(),
+            select(func.count(VendorExhibitionRequest.id))
+            .where(VendorExhibitionRequest.exhibition_id == exhibition.id, VendorExhibitionRequest.status == "pending")
+            .scalar_subquery(),
         )
-    ) or 0
+    ).one()
+    if countdown["status"] != "live":
+        live_count = 0
     configured_stall_count = exhibition.stall_count or stall_count
     map_template_id = getattr(exhibition, "map_template_id", None) or "deprecated-direct-marketplace"
     banner = exhibition.banner_image or "/images/home/hero-expo-bg-light.webp"
@@ -284,36 +282,80 @@ def serialize_product(product: Product | None) -> dict | None:
 
 
 def serialize_stall(db: Session, stall: Stall) -> dict:
-    vendor = db.get(Vendor, stall.vendor_id) if stall.vendor_id else None
-    exhibition = db.get(Exhibition, stall.exhibition_id)
-    active_products = db.scalar(select(func.count(Product.id)).where(Product.stall_id == stall.id, Product.status == "active")) or 0
-    follower_count = 0
-    post_count = 0
-    if vendor:
-        follower_count = db.scalar(select(func.count(VendorFollow.id)).where(VendorFollow.vendor_id == vendor.id)) or 0
-        post_count = (
-            db.scalar(
-                select(func.count(VendorPost.id))
-                .join(VendorPublicProfile, VendorPublicProfile.vendor_id == VendorPost.vendor_id)
-                .where(
-                    VendorPost.vendor_id == vendor.id,
-                    VendorPost.status == "published",
-                    VendorPost.moderation_status == "approved",
-                    VendorPublicProfile.is_public.is_(True),
-                )
+    return serialize_stalls(db, [stall])[0]
+
+
+def serialize_stalls(db: Session, stalls: list[Stall]) -> list[dict]:
+    """Loads everything for all the stalls together, so the number of queries doesn't grow with the event."""
+    if not stalls:
+        return []
+    stall_ids = [stall.id for stall in stalls]
+    exhibitions = {
+        item.id: item for item in db.scalars(select(Exhibition).where(Exhibition.id.in_({stall.exhibition_id for stall in stalls})))
+    }
+    product_counts = dict(
+        db.execute(
+            select(Product.stall_id, func.count(Product.id))
+            .where(Product.stall_id.in_(stall_ids), Product.status == "active")
+            .group_by(Product.stall_id)
+        ).all()
+    )
+    vendors: dict[str, tuple[Vendor, int, int]] = {}
+    vendor_ids = {stall.vendor_id for stall in stalls if stall.vendor_id}
+    if vendor_ids:
+        followers = select(func.count(VendorFollow.id)).where(VendorFollow.vendor_id == Vendor.id).scalar_subquery()
+        posts = (
+            select(func.count(VendorPost.id))
+            .join(VendorPublicProfile, VendorPublicProfile.vendor_id == VendorPost.vendor_id)
+            .where(
+                VendorPost.vendor_id == Vendor.id,
+                VendorPost.status == "published",
+                VendorPost.moderation_status == "approved",
+                VendorPublicProfile.is_public.is_(True),
             )
-            or 0
+            .scalar_subquery()
         )
-    exhibition_status = status_payload(exhibition)["status"] if exhibition else "ended"
-    live_session = None
-    if exhibition_status == "live":
-        live_session = db.scalar(
-            select(LiveSession).where(LiveSession.stall_id == stall.id, LiveSession.status == "live").order_by(LiveSession.started_at.desc())
+        vendors = {row[0].id: tuple(row) for row in db.execute(select(Vendor, followers, posts).where(Vendor.id.in_(vendor_ids)))}
+    live_exhibitions = {key for key, item in exhibitions.items() if status_payload(item)["status"] == "live"}
+    live_sessions: dict[str, LiveSession] = {}
+    live_stalls = {stall.id: stall for stall in stalls if stall.exhibition_id in live_exhibitions}
+    has_stale = False
+    if live_stalls:
+        # Oldest first, so the newest session for a stall is the one kept.
+        for session in db.scalars(
+            select(LiveSession)
+            .where(LiveSession.stall_id.in_(live_stalls), LiveSession.status == "live")
+            .order_by(LiveSession.started_at.asc())
+        ).all():
+            live_sessions[session.stall_id] = session
+        for stall_id, session in list(live_sessions.items()):
+            if not is_live_session_current(session):
+                end_stale_live_session(db, session, live_stalls[stall_id])
+                del live_sessions[stall_id]
+                has_stale = True
+    result = []
+    for stall in stalls:
+        vendor, follower_count, post_count = vendors.get(stall.vendor_id, (None, 0, 0))
+        result.append(
+            _stall_payload(
+                stall, vendor, exhibitions.get(stall.exhibition_id), live_sessions.get(stall.id), product_counts.get(stall.id, 0), follower_count, post_count
+            )
         )
-        if live_session is not None and not is_live_session_current(live_session):
-            end_stale_live_session(db, live_session, stall)
-            db.commit()
-            live_session = None
+    if has_stale:
+        # Saved last: committing makes the session reload every stall one at a time.
+        db.commit()
+    return result
+
+
+def _stall_payload(
+    stall: Stall,
+    vendor: Vendor | None,
+    exhibition: Exhibition | None,
+    live_session: LiveSession | None,
+    active_products: int,
+    follower_count: int,
+    post_count: int,
+) -> dict:
     display_status = stall.status
     if display_status == "live" and live_session is None:
         display_status = "assigned" if stall.vendor_id else "available"

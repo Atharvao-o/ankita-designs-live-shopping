@@ -24,7 +24,7 @@ from app.schemas.social import (
     VendorPublicProfileUpdate,
 )
 from app.services.auth_context import current_user_from_request
-from app.services.db_data_service import serialize_product, serialize_stall
+from app.services.db_data_service import serialize_product, serialize_stalls
 from app.services.notification_service import notify_admins, notify_vendor
 from app.services.social_service import (
     assert_post_status,
@@ -174,7 +174,7 @@ def get_public_vendor_products(slug: str, db: Session = Depends(get_db)) -> list
 def get_public_vendor_stalls(slug: str, db: Session = Depends(get_db)) -> list[dict]:
     vendor, _profile = get_public_vendor_by_slug_or_404(db, slug)
     stalls = db.scalars(select(Stall).where(Stall.vendor_id == vendor.id)).all()
-    return [serialize_stall(db, stall) for stall in stalls]
+    return serialize_stalls(db, stalls)
 
 
 @router.post("/vendors/{vendor_id}/follow", response_model=FollowStateResponse)

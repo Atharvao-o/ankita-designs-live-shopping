@@ -8,7 +8,7 @@ from app.models.product import Product
 from app.models.stall import Stall
 from app.schemas.product import ProductResponse
 from app.schemas.stall import StallResponse
-from app.services.db_data_service import serialize_product, serialize_stall
+from app.services.db_data_service import serialize_product, serialize_stall, serialize_stalls
 
 router = APIRouter(tags=["stalls"])
 
@@ -30,7 +30,7 @@ def get_public_stalls(
         query = query.where(Stall.is_featured.is_(True))
     stalls = db.scalars(query.order_by(Stall.is_featured.desc(), Stall.updated_at.desc().nulls_last(), Stall.id.asc())).all()
     normalized = search.strip().lower()
-    serialized = [serialize_stall(db, stall) for stall in stalls]
+    serialized = serialize_stalls(db, stalls)
     if normalized:
         serialized = [
             stall
@@ -56,7 +56,7 @@ def get_exhibition_stalls(exhibition_id: str, db: Session = Depends(get_db)) -> 
         .where(Stall.exhibition_id == exhibition_id)
         .order_by(Stall.position_index.asc().nulls_last(), Stall.stall_code.asc().nulls_last(), Stall.id.asc())
     ).all()
-    return [serialize_stall(db, stall) for stall in stalls]
+    return serialize_stalls(db, stalls)
 
 
 @router.get("/stalls/{stall_id}", response_model=StallResponse)

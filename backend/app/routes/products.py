@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.product import Product
+from app.models.vendor import Vendor
 from app.schemas.product import ProductResponse
 from app.services.db_data_service import serialize_product
 
@@ -21,4 +22,5 @@ def get_product(product_id: str, db: Session = Depends(get_db)) -> dict:
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail={"code": "PRODUCT_NOT_FOUND", "message": "Product not found."})
-    return serialize_product(product)
+    vendor = db.get(Vendor, product.vendor_id)
+    return {**serialize_product(product), "vendorName": vendor.display_name if vendor else None}
